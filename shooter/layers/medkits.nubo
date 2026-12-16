@@ -1,0 +1,19 @@
+struct Medkits {
+    enabled: bool
+}
+
+impl Medkits {
+    fn init(self: Medkits, enabled: bool = true) void {
+        self.enabled = enabled
+    }
+
+    fn draw(self: Medkits, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty || !self.enabled {
+            return
+        }
+        for i in game.medkits.length() {
+            let medkit = game.medkits[i]
+            game.drawTile(canvas, medkit.x, medkit.y, "+", "red")
+        }
+    }
+}

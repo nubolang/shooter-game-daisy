@@ -1,0 +1,122 @@
+import shooter from "../shooter/shooter"
+import grid from "@nubolang/daisy/grid/grid"
+import exploration from "../shooter/exploration"
+import weapons from "../shooter/weapons"
+import headless from "@nubolang/daisy/render/headless/headless"
+
+fn check(ok: bool, message: string) void {
+    if !ok {
+        panic(message)
+    }
+}
+
+let game = shooter.Scene(false, mainMenu: true)
+let canvas = headless.Surface(72, 25)
+game.start(canvas)
+game.draw(canvas)
+let menuFrame = canvas.plain()
+check(menuFrame.includes("DEPLOY"), "Main menu not rendered")
+let tick = game.frame
+game.step()
+check(game.frame == tick, "Main menu must freeze simulation")
+game.onKey("b")
+game.onKey("right")
+check(game.shopPage == 1, "Armor tab not selected")
+game.onKey("1")
+check(game.armorTier == 1 && game.maxHealth == 13 && game.shield == 6 && game.cash == 10, "Armor purchase failed")
+game.onKey("escape")
+check(game.menuOpen && !game.shopOpen, "Shop did not return to menu")
+game.onKey("enter")
+check(!game.menuOpen && game.deployed, "Deploy failed")
+game.hurt(4, "TEST")
+check(game.health == 13 && game.shield == 2, "Shield failed to absorb damage")
+game.hurt(3, "TEST")
+check(game.health == 12 && game.shield == 0, "Shield overflow failed")
+game.cash = 1000
+game.purchaseUpgrade(0)
+game.purchaseUpgrade(1)
+game.purchaseUpgrade(2)
+game.ammo = 0
+game.handleEmpty()
+let capacity = weapons.capacity(game.weapon)
+check(game.ammo == capacity && game.refillCharges == 0, "Emergency refill failed")
+game.ammo = 0
+game.handleEmpty()
+check(game.reloadFrames == 7, "Fast auto reload failed")
+
+// Deterministic empty arena for movement, camera, doors and pickups.
+game.terrain = grid.TileMap(game.worldWidth, game.worldHeight, border: "#", solidGlyphs: "#+", outside: "#")
+game.zombies = []
+game.zombieGrid = grid.GridIndex(game.worldWidth, game.worldHeight)
+game.nest = nil
+game.pickups = []
+game.px = 20
+game.py = 10
+game.health = game.maxHealth
+game.terrain.set(21, 10, "+")
+game.move(1, 0)
+check(game.px == 20, "Locked door allowed entry")
+game.addPickup(exploration.Pickup(20, 11, "key", "K", "yellow"))
+game.move(0, 1)
+check(game.keys == 1, "Key collection failed")
+game.move(0, -1)
+game.move(1, 0)
+check(game.px == 21 && game.keys == 0 && !game.isWall(21, 10), "Key did not unlock door")
+game.ammo = 0
+game.addPickup(exploration.Pickup(22, 10, "ammo", "A", "yellow"))
+game.move(1, 0)
+check(game.ammo == capacity && game.reloadFrames == 0, "Instant ammo failed")
+game.addPickup(exploration.Pickup(23, 10, "speed", ">", "cyan"))
+game.move(1, 0)
+game.move(1, 0)
+check(game.px == 25 && game.boosted(), "Sprint pickup failed")
+game.speedUntil = 0
+game.health = 3
+game.move(1, 0)
+game.move(1, 0)
+check(game.px == 26, "Injury movement throttle failed")
+game.health = game.maxHealth
+game.cloakCharges = 1
+game.activateCloak()
+check(game.cloaked() && game.cloakCharges == 0, "Cloak activation failed")
+game.shoot()
+check(!game.cloaked(), "Attack should break cloak")
+let playerX = game.px
+let playerY = game.py
+game.camera.x = 0
+game.onKey("p")
+game.onKey("right")
+check(game.camera.x == 2 && game.px == playerX && game.py == playerY, "Paused camera moved the player")
+tick = game.frame
+game.step()
+check(game.frame == tick, "Pause advanced simulation")
+game.onKey("p")
+game.onKey("q")
+check(game.running, "Q must not quit")
+
+// A nest is a wave objective, not an unbounded source of entities.
+game.wave = 5
+game.buildWave()
+check(!isNil(game.nest), "Nest missing on wave five")
+let nx = game.nest.x
+let ny = game.nest.y
+let activeNest = game.nest
+activeNest.nextSpawn = game.frame
+game.nest = activeNest
+let before = game.zombies.length()
+game.stepNest()
+check(game.zombies.length() <= before + 1, "Nest spawned too many enemies")
+for i in 10 {
+    game.damageAt(nx, ny, 5)
+}
+check(isNil(game.nest), "Nest destruction failed")
+game.zombies = []
+game.zombieGrid = grid.GridIndex(game.worldWidth, game.worldHeight)
+game.projectiles = []
+game.step()
+check(game.waveClear && game.wave == 5, "Wave should wait for exploration")
+game.onKey("n")
+check(game.wave == 6 && !game.waveClear, "Next wave failed")
+game.onKey("ctrl+c")
+check(!game.running, "Ctrl+C must quit")
+println("Expansion checks passed: menu, armor, upgrades, pickups, camera, cloak, nest and wave progression")

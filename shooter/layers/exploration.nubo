@@ -1,0 +1,22 @@
+struct Exploration {
+    enabled: bool
+}
+
+impl Exploration {
+    fn init(self: Exploration) void {
+        self.enabled = true
+    }
+
+    fn draw(self: Exploration, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty {
+            return
+        }
+        for i in game.pickups.length() {
+            let item = game.pickups[i]
+            game.drawTile(canvas, item.x, item.y, item.glyph, item.tone)
+        }
+        if !isNil(game.nest) {
+            game.drawTile(canvas, game.nest.x, game.nest.y, "X", "danger")
+        }
+    }
+}

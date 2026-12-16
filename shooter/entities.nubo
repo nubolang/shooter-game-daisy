@@ -1,0 +1,72 @@
+struct Zombie {
+    x: int
+    y: int
+    hp: int
+    maxHp: int
+    attackDelay: int
+    ranged: bool
+    shootDelay: int
+}
+
+impl Zombie {
+    fn init(self: Zombie, x: int, y: int, hp: int = 1, ranged: bool = false) void {
+        self.x = x
+        self.y = y
+        self.hp = hp
+        self.maxHp = hp
+        self.attackDelay = 0
+        self.ranged = ranged
+        self.shootDelay = 0
+    }
+}
+
+struct Spark {
+    x: int
+    y: int
+    life: int
+    glyph: string
+    tone: string
+}
+
+impl Spark {
+    fn init(self: Spark, x: int, y: int, life: int = 2, glyph: string = "*", tone: string = "yellow") void {
+        self.x = x
+        self.y = y
+        self.life = life
+        self.glyph = glyph
+        self.tone = tone
+    }
+}
+
+struct Medkit {
+    x: int
+    y: int
+}
+
+impl Medkit {
+    fn init(self: Medkit, x: int, y: int) void {
+        self.x = x
+        self.y = y
+    }
+}
+
+// Visible enemy projectile, advanced by the game simulation.
+struct Projectile {
+    x: int
+    y: int
+    dx: int
+    dy: int
+    damage: int
+    life: int
+}
+
+impl Projectile {
+    fn init(self: Projectile, x: int, y: int, dx: int, dy: int, damage: int) void {
+        self.x = x
+        self.y = y
+        self.dx = dx
+        self.dy = dy
+        self.damage = damage
+        self.life = 16
+    }
+}

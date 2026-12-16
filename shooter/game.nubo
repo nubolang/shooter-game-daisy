@@ -1,0 +1,1754 @@
+import headless from "@nubolang/daisy/render/headless/headless"
+import grid from "@nubolang/daisy/grid/grid"
+import random from "@std/random"
+import entity from "./entities"
+import weapons from "./weapons"
+import saves from "./save"
+import shop from "./shop"
+import mapgen from "./mapgen"
+import bossModule from "./boss"
+import gear from "./gear"
+import exploration from "./exploration"
+import menu from "./menu"
+
+// Each visual layer is a pluggable object with a draw method.
+type Layer: iface {
+    draw(canvas: any, game: any, frame: int) void
+}
+
+struct Game {
+    width: int
+    height: int
+    worldWidth: int
+    worldHeight: int
+    terrain: any
+    camera: any
+    zombieGrid: any
+    persist: bool
+    frame: int
+    layers: []any
+    px: int
+    py: int
+    direction: int
+    health: int
+    maxHealth: int
+    armorTier: int
+    shield: int
+    maxShield: int
+    autoReload: bool
+    fastReload: bool
+    refillCharges: int
+    cloakCharges: int
+    cloakUntil: int
+    speedUntil: int
+    nextMoveFrame: int
+    keys: int
+    pickups: []any
+    nest: any
+    roomX: int
+    roomY: int
+    waveClear: bool
+    menuOpen: bool
+    menuPage: int
+    menuSelection: int
+    deployed: bool
+    ammo: int
+    kills: int
+    wave: int
+    score: int
+    reloadFrames: int
+    muzzleFlash: int
+    hurtFlash: int
+    message: string
+    messageUntil: int
+    zombies: []any
+    boss: any
+    sparks: []any
+    projectiles: []any
+    medkits: []any
+    weapon: string
+    cash: int
+    unlocked: []any
+    magazines: []any
+    shopPage: int
+    meleeUntil: int
+    lastMelee: int
+    shopOpen: bool
+    shopNotice: string
+    saveEnabled: bool
+    paused: bool
+    gameOver: bool
+    running: bool
+    fullRedraw: bool
+    dirtyRows: []bool
+    worldDirty: bool
+    hudDirty: bool
+    lastStats: string
+    lastStatus: string
+}
+
+impl Game {
+    fn init(self: Game, layers: []any, persist: bool = true) void {
+        self.width = 68
+        self.height = 20
+        self.persist = persist
+        self.layers = layers
+        self.fullRedraw = true
+        self.reset()
+    }
+
+    fn reset(self: Game, loadCheckpoint: bool = true) void {
+        self.fullRedraw = true
+        self.lastStats = ""
+        self.lastStatus = ""
+        self.frame = 0
+        self.px = int(self.width / 2)
+        self.py = int(self.height / 2)
+        self.camera = grid.Camera(self.width, self.height, 9, 5)
+        self.direction = 0
+        self.health = 10
+        self.maxHealth = 10
+        self.armorTier = 0
+        self.shield = 0
+        self.maxShield = 0
+        self.autoReload = false
+        self.fastReload = false
+        self.refillCharges = 0
+        self.cloakCharges = 0
+        self.cloakUntil = 0
+        self.speedUntil = 0
+        self.nextMoveFrame = 0
+        self.keys = 0
+        self.pickups = []
+        self.nest = nil
+        self.roomX = 0
+        self.roomY = 0
+        self.waveClear = false
+        self.menuOpen = false
+        self.menuPage = 0
+        self.menuSelection = 0
+        self.deployed = false
+        self.weapon = "shotgun"
+        self.unlocked = []
+        self.magazines = []
+        for i in weapons.count() {
+            self.unlocked.push(i == 0)
+            self.magazines.push(weapons.capacity(weapons.id(i)))
+        }
+        self.ammo = 6
+        self.cash = 100
+        self.shopPage = 0
+        self.meleeUntil = -1
+        self.lastMelee = -100
+        self.saveEnabled = false
+        self.shopOpen = false
+        self.shopNotice = ""
+        self.kills = 0
+        self.wave = 1
+        self.score = 0
+        self.reloadFrames = 0
+        self.muzzleFlash = 0
+        self.hurtFlash = 0
+        self.message = "SURVIVE THE HORDE"
+        self.messageUntil = 30
+        self.zombies = []
+        self.sparks = []
+        self.projectiles = []
+        self.medkits = []
+        self.boss = nil
+        self.paused = false
+        self.gameOver = false
+        self.running = true
+        if self.persist && loadCheckpoint {
+            if saves.load(self) {
+                self.notify("CHECKPOINT LOADED", 28)
+            }
+        }
+        self.buildWave()
+        self.saveEnabled = self.persist
+    }
+
+    fn buildWave(self: Game) void {
+        self.fullRedraw = true
+        self.worldWidth = mapgen.widthForWave(self.wave)
+        self.worldHeight = mapgen.heightForWave(self.wave)
+        self.px = int(self.worldWidth / 2)
+        self.py = int(self.worldHeight / 2)
+        self.keys = 0
+        self.pickups = []
+        self.nest = nil
+        self.waveClear = false
+        self.speedUntil = 0
+        self.cloakUntil = 0
+        self.nextMoveFrame = 0
+        self.reloadFrames = 0
+        self.meleeUntil = -1
+        self.muzzleFlash = 0
+        self.hurtFlash = 0
+        self.camera = grid.Camera(self.width, self.height, 9, 5)
+        self.terrain = mapgen.create(self.worldWidth, self.worldHeight, self.wave, self.px, self.py)
+        self.zombieGrid = grid.GridIndex(self.worldWidth, self.worldHeight)
+        self.dirtyRows = []
+        for y in self.height {
+            self.dirtyRows.push(true)
+        }
+        self.worldDirty = true
+        self.hudDirty = true
+        self.zombies = []
+        self.sparks = []
+        self.projectiles = []
+        self.medkits = []
+        self.boss = nil
+        exploration.build(self)
+        self.populateWave()
+        self.updateCamera()
+    }
+
+    fn isWall(self: Game, x: int, y: int) bool {
+        return self.terrain.solid(x, y)
+    }
+
+    fn bossCovers(self: Game, x: int, y: int) bool {
+        if isNil(self.boss) {
+            return false
+        }
+        return self.boss.covers(x, y)
+    }
+
+    // Keep the player inside a wide camera dead zone; no redraw on most moves.
+    fn updateCamera(self: Game) bool {
+        let changed = self.camera.follow(self.px, self.py, self.worldWidth, self.worldHeight)
+        if changed {
+            self.invalidateWorld()
+        }
+        return changed
+    }
+
+    fn occupied(self: Game, x: int, y: int) bool {
+        return (x == self.px && y == self.py) || self.bossCovers(x, y) || self.occupiedZombie(x, y) || self.nestAt(x, y)
+    }
+
+    fn distance(self: Game, x: int, y: int) int {
+        let dx = x - self.px
+        let dy = y - self.py
+        if dx < 0 {
+            dx = 0 - dx
+        }
+        if dy < 0 {
+            dy = 0 - dy
+        }
+        return dx + dy
+    }
+
+    fn notify(self: Game, message: string, duration: int = 18) void {
+        self.message = message
+        self.messageUntil = self.frame + duration
+    }
+
+    fn addZombie(self: Game, x: int, y: int, hp: int) void {
+        let ranged = self.wave >= 4 && self.zombies.length() % 3 == 1
+        let zombie = entity.Zombie(x, y, hp, ranged)
+        self.zombies.push(zombie)
+        self.zombieGrid.set(x, y, true)
+        self.repaintTile(x, y)
+    }
+
+    fn spawnZombie(self: Game, hp: int) bool {
+        let spawned = false
+        for attempt in 30 {
+            let x = self.px + random.between(0, 46) - 23
+            let y = self.py + random.between(0, 30) - 15
+            if self.spawnAvailable(x, y) && self.distance(x, y) > 11 {
+                self.addZombie(x, y, hp)
+                spawned = true
+                break
+            }
+        }
+        return spawned
+    }
+
+    fn spawnMedkit(self: Game) bool {
+        if self.medkits.length() >= 2 {
+            return false
+        }
+        let spawned = false
+        for attempt in 18 {
+            let x = random.between(2, self.worldWidth - 3)
+            let y = random.between(2, self.worldHeight - 3)
+            if !self.spawnAvailable(x, y) || self.distance(x, y) < 5 {
+                continue
+            }
+            let taken = false
+            for i in self.medkits.length() {
+                let item = self.medkits[i]
+                if item.x == x && item.y == y {
+                    taken = true
+                }
+            }
+            if !taken {
+                self.medkits.push(entity.Medkit(x, y))
+                self.repaintTile(x, y)
+                spawned = true
+                break
+            }
+        }
+        return spawned
+    }
+
+    fn spawnBoss(self: Game) void {
+        for attempt in 60 {
+            let x = self.px + random.between(0, 50) - 25
+            let y = self.py + random.between(0, 28) - 14
+            if self.distance(x, y) < 15 {
+                continue
+            }
+            let available = true
+            for dy in 2 {
+                for dx in 2 {
+                    if !self.spawnAvailable(x + dx, y + dy) {
+                        available = false
+                    }
+                }
+            }
+            if available {
+                self.boss = bossModule.Boss(x, y)
+                break
+            }
+        }
+        if isNil(self.boss) {
+            // Rare fallback when all random placements were rejected.
+            for y in self.worldHeight - 3 {
+                for x in self.worldWidth - 3 {
+                    let bx = x + 1
+                    let by = y + 1
+                    if self.distance(bx, by) > 10 && self.spawnAvailable(bx, by) && self.spawnAvailable(bx + 1, by) && self.spawnAvailable(bx, by + 1) && self.spawnAvailable(bx + 1, by + 1) {
+                        self.boss = bossModule.Boss(bx, by)
+                        break
+                    }
+                }
+                if !isNil(self.boss) {
+                    break
+                }
+            }
+        }
+    }
+
+    fn spawnBossEscort(self: Game, hp: int) void {
+        if isNil(self.boss) {
+            self.spawnZombie(hp)
+            return
+        }
+
+        let on = true
+
+        for attempt in 24 {
+            let x = self.boss.x + random.between(0, 13) - 6
+            let y = self.boss.y + random.between(0, 11) - 5
+            if self.spawnAvailable(x, y) && self.distance(x, y) > 4 {
+                self.addZombie(x, y, hp)
+                on = false
+                break
+            }
+        }
+        if on {
+            self.spawnZombie(hp)
+        }
+    }
+
+    fn populateWave(self: Game) void {
+        let bossWave = self.wave % 10 == 0
+        if bossWave {
+            self.spawnBoss()
+            for i in 5 {
+                let hp = 2
+                if i % 2 == 0 {
+                    hp = 5
+                }
+                self.spawnBossEscort(hp)
+            }
+            self.notify("BOSS WAVE " + string(self.wave) + "!", 32)
+        } else {
+            let count = 2 + int(self.wave / 2)
+            if count > 9 {
+                count = 9
+            }
+            for n in count {
+                let hp = 2
+                if self.wave > 2 && n % 4 == 0 {
+                    hp = 5
+                }
+                self.spawnZombie(hp)
+            }
+        }
+        if self.wave > 1 && random.between(0, 1) == 0 {
+            self.spawnMedkit()
+        }
+    }
+
+    fn nextWave(self: Game) void {
+        self.stashAmmo()
+        self.wave = self.wave + 1
+        self.ammo = weapons.capacity(self.weapon)
+        self.stashAmmo()
+        self.health = exploration.clamp(self.health + 2, 0, self.maxHealth)
+        self.buildWave()
+        self.notify("WAVE " + string(self.wave) + " - NEW TERRITORY!", 24)
+        self.drawInitial()
+        if self.saveEnabled {
+            self.saveProgress("WAVE COMPLETE - AUTOSAVED")
+        }
+    }
+
+    fn weaponId(self: Game, slot: int) string {
+        return weapons.id(slot)
+    }
+
+    fn weaponSlot(self: Game) int {
+        return weapons.slot(self.weapon)
+    }
+
+    fn weaponAmmo(self: Game, id: string) int {
+        let slot = weapons.slot(id)
+        let amount = self.magazines[slot]
+        return int(amount)
+    }
+
+    fn stashAmmo(self: Game) void {
+        let slot = self.weaponSlot()
+        self.magazines[slot] = self.ammo
+    }
+
+    fn equip(self: Game, id: string) void {
+        let slot = weapons.slot(id)
+        if !self.unlocked[slot] {
+            self.notify("BUY " + weapons.name(id) + " IN SHOP", 18)
+            return
+        }
+        if self.weapon != id {
+            self.stashAmmo()
+            self.weapon = id
+            self.ammo = self.weaponAmmo(id)
+            self.reloadFrames = 0
+            if !self.shopOpen && !self.menuOpen {
+                self.handleEmpty()
+            }
+            self.notify(weapons.name(id) + " EQUIPPED", 15)
+            if self.saveEnabled {
+                self.stashAmmo()
+                saves.save(self)
+            }
+        }
+    }
+
+    fn saveProgress(self: Game, reason: string = "SAVED") void {
+        if !self.saveEnabled || self.gameOver {
+            return
+        }
+        self.stashAmmo()
+        if saves.save(self) {
+            self.notify(reason, 18)
+        } else {
+            self.notify("SAVE FAILED - CHECK FILE PERMISSIONS", 45)
+        }
+    }
+
+    fn openShop(self: Game) void {
+        self.shopOpen = true
+        self.shopPage = 0
+        self.shopNotice = ""
+        self.showShop()
+    }
+
+    fn showShop(self: Game) void {
+        self.drawInitial()
+    }
+
+    fn purchaseWeapon(self: Game, slot: int) void {
+        let id = weapons.id(slot)
+        if self.unlocked[slot] {
+            self.equip(id)
+            self.shopNotice = "Equipped " + weapons.name(id)
+            self.showShop()
+            return
+        }
+        let cost = weapons.price(id)
+        if self.cash < cost {
+            self.shopNotice = "Not enough cash for " + weapons.name(id)
+            self.showShop()
+            return
+        }
+        self.cash = self.cash - cost
+        self.unlocked[slot] = true
+        self.equip(id)
+        self.purchaseDone("Purchased " + weapons.name(id))
+        self.showShop()
+    }
+
+    fn buySupply(self: Game, kind: string) void {
+        let cost = 50
+        let allowed = true
+        self.shopNotice = ""
+        if kind == "ammo" {
+            cost = 35
+            if self.ammo >= weapons.capacity(self.weapon) {
+                allowed = false
+                self.shopNotice = "Magazine already full"
+            }
+        } else if kind == "health" {
+            if self.health >= self.maxHealth {
+                allowed = false
+                self.shopNotice = "Health already full"
+            }
+        } else if kind == "shield" {
+            cost = 55
+            if self.maxShield == 0 || self.shield >= self.maxShield || self.health < self.maxHealth {
+                allowed = false
+                self.shopNotice = "Armor and full HP required; shield must be damaged"
+            }
+        } else if kind == "cloak" {
+            cost = 85
+            if self.cloakCharges >= 3 {
+                allowed = false
+                self.shopNotice = "Cloak inventory full"
+            }
+        } else {
+            allowed = false
+        }
+        if allowed && self.cash < cost {
+            allowed = false
+            self.shopNotice = "Not enough cash"
+        }
+        if allowed {
+            self.cash = self.cash - cost
+            if kind == "health" {
+                self.health = exploration.clamp(self.health + 5, 0, self.maxHealth)
+            } else if kind == "ammo" {
+                self.refill()
+            } else if kind == "shield" {
+                self.shield = self.maxShield
+            } else if kind == "cloak" {
+                self.cloakCharges = self.cloakCharges + 1
+            }
+            self.purchaseDone("Supply purchased")
+        }
+        self.showShop()
+    }
+
+    fn purchaseDone(self: Game, message: string) void {
+        self.stashAmmo()
+        self.shopNotice = message
+        if self.saveEnabled {
+            if saves.save(self) {
+                self.shopNotice = message + " - SAVED"
+            } else {
+                self.shopNotice = message + " - SAVE FAILED"
+            }
+        }
+    }
+
+    fn purchaseArmor(self: Game, tier: int) void {
+        let cost = gear.armorPrice(tier)
+        if tier <= self.armorTier || tier > 2 {
+            self.shopNotice = "Armor already owned or upgraded"
+        } else if self.cash < cost {
+            self.shopNotice = "Not enough cash"
+        } else {
+            self.cash = self.cash - cost
+            self.armorTier = tier
+            self.maxHealth = gear.maxHealth(tier)
+            self.maxShield = gear.maxShield(tier)
+            self.health = self.maxHealth
+            self.shield = self.maxShield
+            self.purchaseDone(gear.armorName(tier) + " equipped")
+        }
+        self.showShop()
+    }
+
+    fn purchaseUpgrade(self: Game, slot: int) void {
+        let cost = 120
+        let allowed = true
+        if slot == 0 {
+            if self.autoReload {
+                allowed = false
+            }
+        } else if slot == 1 {
+            cost = 180
+            if self.fastReload {
+                allowed = false
+            }
+        } else if slot == 2 {
+            cost = 75
+            if self.refillCharges >= 3 {
+                allowed = false
+            }
+        } else {
+            return
+        }
+        if !allowed {
+            self.shopNotice = "Already owned or inventory full"
+        } else if self.cash < cost {
+            self.shopNotice = "Not enough cash"
+        } else {
+            self.cash = self.cash - cost
+            if slot == 0 {
+                self.autoReload = true
+            } else if slot == 1 {
+                self.fastReload = true
+            } else {
+                self.refillCharges = self.refillCharges + 1
+            }
+            self.purchaseDone("Upgrade purchased")
+        }
+        self.showShop()
+    }
+
+    fn selectShop(self: Game, slot: int) void {
+        if self.shopPage == 0 && slot < weapons.count() {
+            self.purchaseWeapon(slot)
+        } else if self.shopPage == 1 && slot < 2 {
+            self.purchaseArmor(slot + 1)
+        } else if self.shopPage == 2 && slot < 3 {
+            self.purchaseUpgrade(slot)
+        } else if self.shopPage == 3 {
+            if slot == 0 {
+                self.buySupply("health")
+            } else if slot == 1 {
+                self.buySupply("ammo")
+            } else if slot == 2 {
+                self.buySupply("shield")
+            } else if slot == 3 {
+                self.buySupply("cloak")
+            }
+        }
+    }
+
+    fn refill(self: Game) void {
+        self.ammo = weapons.capacity(self.weapon)
+        self.reloadFrames = 0
+        self.stashAmmo()
+    }
+
+    fn startReload(self: Game) void {
+        if self.ammo < weapons.capacity(self.weapon) && self.reloadFrames == 0 {
+            self.reloadFrames = gear.reloadTicks(weapons.reloadTime(self.weapon), self.fastReload)
+            self.notify("RELOADING", self.reloadFrames)
+        }
+    }
+
+    fn handleEmpty(self: Game) void {
+        if self.ammo > 0 {
+            return
+        }
+        if self.refillCharges > 0 {
+            self.refillCharges = self.refillCharges - 1
+            self.refill()
+            self.notify("EMERGENCY REFILL ACTIVATED", 18)
+            self.saveProgress("EMERGENCY REFILL - SAVED")
+        } else if self.autoReload {
+            self.startReload()
+        }
+    }
+
+    fn hurt(self: Game, damage: int, reason: string) void {
+        if damage <= 0 || self.gameOver {
+            return
+        }
+        let absorbed = exploration.clamp(damage, 0, self.shield)
+        self.shield = self.shield - absorbed
+        let remaining = damage - absorbed
+        self.health = exploration.clamp(self.health - remaining, 0, self.maxHealth)
+        self.hurtFlash = 3
+        if self.health == 0 {
+            self.gameOver = true
+        }
+        if remaining == 0 {
+            self.notify("SHIELD ABSORBED HIT", 12)
+        } else {
+            self.notify(reason, 12)
+        }
+        self.repaintTile(self.px, self.py)
+    }
+
+    fn cloaked(self: Game) bool {
+        return self.cloakUntil > self.frame
+    }
+
+    fn boosted(self: Game) bool {
+        return self.speedUntil > self.frame
+    }
+
+    fn activateCloak(self: Game) void {
+        if self.cloaked() {
+            self.notify("CLOAK ALREADY ACTIVE", 14)
+        } else if self.cloakCharges > 0 {
+            self.cloakCharges = self.cloakCharges - 1
+            self.cloakUntil = self.frame + 72
+            self.repaintTile(self.px, self.py)
+            self.notify("CLOAK ACTIVE - 6 SECONDS", 20)
+            if self.saveEnabled {
+                self.saveProgress("CLOAK ACTIVATED - SAVED")
+            }
+        } else {
+            self.notify("NO CLOAK CHARGES", 14)
+        }
+    }
+
+    fn nestAt(self: Game, x: int, y: int) bool {
+        if isNil(self.nest) {
+            return false
+        }
+        return self.nest.x == x && self.nest.y == y
+    }
+
+    fn inCache(self: Game, x: int, y: int) bool {
+        return x >= self.roomX && x < self.roomX + 11 && y >= self.roomY && y < self.roomY + 7
+    }
+
+    fn spawnAvailable(self: Game, x: int, y: int) bool {
+        if self.isWall(x, y) || self.occupied(x, y) || self.inCache(x, y) {
+            return false
+        }
+        for i in self.pickups.length() {
+            let item = self.pickups[i]
+            if item.x == x && item.y == y {
+                return false
+            }
+        }
+        return true
+    }
+
+    fn addPickup(self: Game, item: any) void {
+        self.pickups.push(item)
+        self.repaintTile(item.x, item.y)
+    }
+
+    fn collect(self: Game, x: int, y: int) void {
+        let count = self.pickups.length()
+        for offset in count {
+            let i = count - offset - 1
+            let item = self.pickups[i]
+            if item.x != x || item.y != y {
+                continue
+            }
+            if item.kind == "key" {
+                self.keys = self.keys + 1
+                self.notify("KEY FOUND - LOCATE THE LOCKED CACHE", 30)
+            } else if item.kind == "ammo" {
+                self.refill()
+                self.notify("INSTANT AMMO - MAGAZINE FULL", 20)
+            } else if item.kind == "speed" {
+                self.speedUntil = self.frame + 96
+                self.nextMoveFrame = 0
+                self.notify("SPRINT BOOST - 8 SECONDS", 20)
+            } else if item.kind == "cloak" {
+                self.cloakUntil = self.frame + 72
+                self.notify("CLOAK ACTIVE - 6 SECONDS", 20)
+            } else if item.kind == "cache" {
+                let reward = 40 + self.wave * 5
+                if reward > 150 {
+                    reward = 150
+                }
+                self.cash = self.cash + reward
+                self.notify("SUPPLY CACHE +$" + string(reward), 24)
+            }
+            self.pickups.del(i)
+            self.repaintTile(x, y)
+        }
+    }
+
+    fn stepNest(self: Game) void {
+        if isNil(self.nest) || self.frame < self.nest.nextSpawn {
+            return
+        }
+        let activeNest = self.nest
+        activeNest.nextSpawn = self.frame + 60
+        self.nest = activeNest
+        if self.zombies.length() >= 12 {
+            return
+        }
+        for attempt in 12 {
+            let x = self.nest.x + random.between(0, 6) - 3
+            let y = self.nest.y + random.between(0, 6) - 3
+            if self.spawnAvailable(x, y) && self.distance(x, y) > 3 {
+                self.addZombie(x, y, 2)
+                return
+            }
+        }
+    }
+
+    fn damageNest(self: Game, damage: int) void {
+        let nest = self.nest
+        if damage > 5 {
+            damage = 5
+        }
+        nest.hp = nest.hp - damage
+        self.repaintTile(nest.x, nest.y)
+        if nest.hp <= 0 {
+            self.nest = nil
+            self.cash = self.cash + 75
+            self.score = self.score + 350
+            self.notify("NEST DESTROYED +$75", 26)
+        } else {
+            self.nest = nest
+            self.notify("NEST HP " + string(nest.hp) + "/" + string(nest.maxHp), 14)
+        }
+    }
+
+    fn panCamera(self: Game, dx: int, dy: int) void {
+        let x = exploration.clamp(self.camera.x + dx * 2, 0, self.worldWidth - self.width)
+        let y = exploration.clamp(self.camera.y + dy, 0, self.worldHeight - self.height)
+        if self.camera.x != x || self.camera.y != y {
+            self.camera.x = x
+            self.camera.y = y
+            self.invalidateWorld()
+            self.hudDirty = true
+        }
+    }
+
+    fn update(self: Game, dt: float) void {
+        self.step()
+    }
+
+    fn step(self: Game) void {
+        if self.paused || self.gameOver || self.shopOpen || self.menuOpen {
+            return
+        }
+        self.frame = self.frame + 1
+        if self.frame == self.cloakUntil || self.frame == self.speedUntil {
+            self.repaintTile(self.px, self.py)
+        }
+        if self.messageUntil < self.frame {
+            self.message = "HUNT OR BE HUNTED"
+        }
+        if self.muzzleFlash > 0 {
+            self.muzzleFlash = self.muzzleFlash - 1
+            if self.muzzleFlash == 0 {
+                self.repaintTile(self.px, self.py)
+            }
+        }
+        if self.hurtFlash > 0 {
+            self.hurtFlash = self.hurtFlash - 1
+            if self.hurtFlash == 0 {
+                self.repaintTile(self.px, self.py)
+            }
+        }
+        if self.ammo <= 0 && self.reloadFrames == 0 && (self.autoReload || self.refillCharges > 0) {
+            self.handleEmpty()
+        }
+        if self.reloadFrames > 0 {
+            self.reloadFrames = self.reloadFrames - 1
+            if self.reloadFrames == 0 {
+                self.ammo = weapons.capacity(self.weapon)
+                self.stashAmmo()
+                self.notify("RELOADED!", 12)
+            }
+        }
+
+        self.stepProjectiles()
+        if self.gameOver {
+            self.drawInitial()
+            return
+        }
+
+        let count = self.sparks.length()
+        for offset in count {
+            let i = count - offset - 1
+            let spark = self.sparks[i]
+            spark.life = spark.life - 1
+            if spark.life <= 0 {
+                self.sparks.del(i)
+                self.repaintTile(spark.x, spark.y)
+            } else {
+                self.sparks[i] = spark
+            }
+        }
+
+        if self.meleeUntil >= self.frame && self.frame % 2 == 0 {
+            self.melee()
+        }
+        let pace = 9 - self.wave
+        if pace < 3 {
+            pace = 3
+        }
+        if !self.waveClear {
+            self.stepNest()
+            if !self.cloaked() {
+                if self.frame % pace == 0 {
+                    self.moveZombies()
+                }
+                if !self.gameOver && !isNil(self.boss) && self.frame % 6 == 0 {
+                    self.moveBoss()
+                }
+            }
+            if self.gameOver {
+                self.drawInitial()
+            } else if self.zombies.length() == 0 && isNil(self.boss) && isNil(self.nest) && self.projectiles.length() == 0 {
+                self.waveClear = true
+                self.notify("AREA CLEAR - N FOR NEXT WAVE", 120)
+            }
+        }
+        if self.frame % 4 == 0 {
+            for i in self.zombies.length() {
+                let zombie = self.zombies[i]
+                self.repaintTile(zombie.x, zombie.y)
+            }
+        }
+    }
+
+    fn bossCanMove(self: Game, x: int, y: int) bool {
+        let available = true
+        let size = self.boss.size
+        for dy in size {
+            for dx in size {
+                let tx = x + dx
+                let ty = y + dy
+                if self.isWall(tx, ty) || (self.px == tx && self.py == ty) || self.occupiedZombie(tx, ty) || self.nestAt(tx, ty) {
+                    available = false
+                    break
+                }
+            }
+            if !available {
+                break
+            }
+        }
+        return available
+    }
+
+    fn moveBoss(self: Game) void {
+        let b = self.boss
+        if isNil(b) {
+            return
+        }
+        let oldX = b.x
+        let oldY = b.y
+        let dx = 0
+        let dy = 0
+        if self.px < b.x {
+            dx = -1
+        }
+        if self.px > b.x + b.size - 1 {
+            dx = 1
+        }
+        if self.py < b.y {
+            dy = -1
+        }
+        if self.py > b.y + b.size - 1 {
+            dy = 1
+        }
+        if (dx == 0 && dy != 0) || (dx != 0 && self.frame % 12 == 0) {
+            if self.bossCanMove(b.x, b.y + dy) {
+                b.y = b.y + dy
+            }
+        } else if dx != 0 && self.bossCanMove(b.x + dx, b.y) {
+            b.x = b.x + dx
+        } else if dy != 0 && self.bossCanMove(b.x, b.y + dy) {
+            b.y = b.y + dy
+        }
+        let closeX = self.px >= b.x - 1 && self.px <= b.x + b.size
+        let closeY = self.py >= b.y - 1 && self.py <= b.y + b.size
+        if closeX && closeY && b.attackDelay <= 0 {
+            self.hurt(2, "THE BOSS HIT YOU!")
+            b.attackDelay = 3
+        } else if b.attackDelay > 0 {
+            b.attackDelay = b.attackDelay - 1
+        }
+        if b.shootDelay > 0 {
+            b.shootDelay = b.shootDelay - 1
+        } else if !self.gameOver && self.tryEnemyShot(b.x, b.y, 2) {
+            b.shootDelay = 3
+            if b.hp <= 10 {
+                b.shootDelay = 1
+            }
+        }
+        self.boss = b
+        for dy in b.size {
+            for dx in b.size {
+                self.repaintTile(oldX + dx, oldY + dy)
+                self.repaintTile(b.x + dx, b.y + dy)
+            }
+        }
+    }
+
+    fn moveZombies(self: Game) void {
+        // Constant-time local steering avoids a full-map flood-fill every tick.
+        for i in self.zombies.length() {
+            if self.gameOver {
+                break
+            }
+            let zombie = self.zombies[i]
+            let oldX = zombie.x
+            let oldY = zombie.y
+            let distance = self.distance(oldX, oldY)
+            let fired = false
+            if zombie.ranged && zombie.shootDelay > 0 {
+                zombie.shootDelay = zombie.shootDelay - 1
+            } else if zombie.ranged && distance > 1 {
+                fired = self.tryEnemyShot(oldX, oldY, 1)
+                if fired {
+                    zombie.shootDelay = 3
+                }
+            }
+            if distance <= 1 {
+                if zombie.attackDelay <= 0 {
+                    self.hurt(1, "A ZOMBIE HIT YOU!")
+                    zombie.attackDelay = 3
+                } else {
+                    zombie.attackDelay = zombie.attackDelay - 1
+                }
+            } else if !fired {
+                let bestDistance = 9999
+                let targetX = oldX
+                let targetY = oldY
+                let offsetStart = random.between(0, 3)
+                for offset in 4 {
+                    let direction = (offsetStart + offset) % 4
+                    let nx = oldX
+                    let ny = oldY
+                    if direction == 0 {
+                        ny = ny - 1
+                    } else if direction == 1 {
+                        nx = nx + 1
+                    } else if direction == 2 {
+                        ny = ny + 1
+                    } else {
+                        nx = nx - 1
+                    }
+                    if !self.isWall(nx, ny) && !self.occupied(nx, ny) {
+                        let candidate = self.distance(nx, ny)
+                        if candidate < bestDistance {
+                            bestDistance = candidate
+                            targetX = nx
+                            targetY = ny
+                        }
+                    }
+                }
+                if bestDistance <= distance {
+                    zombie.x = targetX
+                    zombie.y = targetY
+                }
+            }
+            self.zombies[i] = zombie
+            if oldX != zombie.x || oldY != zombie.y {
+                self.zombieGrid.remove(oldX, oldY)
+                self.zombieGrid.set(zombie.x, zombie.y, true)
+                self.repaintTile(oldX, oldY)
+                self.repaintTile(zombie.x, zombie.y)
+            }
+        }
+    }
+
+    fn move(self: Game, dx: int, dy: int, face: bool = true) void {
+        if face {
+            if dy < 0 {
+                self.direction = 0
+            } else if dx > 0 {
+                self.direction = 1
+            } else if dy > 0 {
+                self.direction = 2
+            } else if dx < 0 {
+                self.direction = 3
+            }
+            self.repaintTile(self.px, self.py)
+        }
+        let steps = 1
+        let delay = 0
+        if self.boosted() {
+            steps = 2
+        } else if self.health * 3 <= self.maxHealth {
+            delay = 3
+        } else if self.health * 3 <= self.maxHealth * 2 {
+            delay = 2
+        }
+        if delay > 0 && self.frame < self.nextMoveFrame {
+            return
+        }
+        if delay > 0 {
+            self.nextMoveFrame = self.frame + delay
+        }
+        for i in steps {
+            if !self.moveOne(dx, dy) {
+                break
+            }
+        }
+    }
+
+    fn moveOne(self: Game, dx: int, dy: int) bool {
+        let x = self.px + dx
+        let y = self.py + dy
+        if self.terrain.get(x, y) == "+" {
+            if self.keys <= 0 {
+                self.notify("LOCKED - FIND A KEY", 18)
+                return false
+            }
+            self.keys = self.keys - 1
+            self.terrain.set(x, y, " ")
+            self.repaintTile(x, y)
+            self.notify("SUPPLY ROOM UNLOCKED", 22)
+        }
+        if self.isWall(x, y) || self.occupied(x, y) {
+            return false
+        }
+        let oldX = self.px
+        let oldY = self.py
+        self.px = x
+        self.py = y
+        if self.health < self.maxHealth {
+            for i in self.medkits.length() {
+                let kit = self.medkits[i]
+                if kit.x == x && kit.y == y {
+                    self.medkits.del(i)
+                    self.health = exploration.clamp(self.health + 4, 0, self.maxHealth)
+                    self.notify("MEDKIT +4 HP", 16)
+                    self.saveProgress("MEDKIT PICKED UP - SAVED")
+                    break
+                }
+            }
+        }
+        self.collect(x, y)
+        if !self.updateCamera() {
+            self.repaintTile(oldX, oldY)
+            self.repaintTile(x, y)
+        }
+        return true
+    }
+
+    fn damageAt(self: Game, x: int, y: int, damage: int = 2) bool {
+        if self.nestAt(x, y) {
+            self.damageNest(damage)
+            return true
+        }
+        if self.bossCovers(x, y) {
+            let b = self.boss
+            if damage > 4 {
+                damage = 4
+            }
+            let oldSize = b.size
+            b.hp = b.hp - damage
+            self.sparks.push(entity.Spark(x, y, 3, "*", "yellow"))
+            if b.hp <= 0 {
+                self.boss = nil
+                self.kills = self.kills + 1
+                self.cash = self.cash + 300
+                self.score = self.score + 1500
+                self.notify("BOSS DEFEATED! +$300", 38)
+                for dy in oldSize {
+                    for dx in oldSize {
+                        self.repaintTile(b.x + dx, b.y + dy)
+                    }
+                }
+            } else {
+                if b.hp <= 10 {
+                    b.size = 1
+                }
+                self.boss = b
+                for dy in oldSize {
+                    for dx in oldSize {
+                        self.repaintTile(b.x + dx, b.y + dy)
+                    }
+                }
+            }
+            return true
+        }
+        if !self.occupiedZombie(x, y) {
+            return false
+        }
+        let hit = false
+        for i in self.zombies.length() {
+            let zombie = self.zombies[i]
+            if zombie.x == x && zombie.y == y {
+                zombie.hp = zombie.hp - damage
+                self.sparks.push(entity.Spark(x, y, 4, "*", "red"))
+                if zombie.hp <= 0 {
+                    self.zombies.del(i)
+                    self.zombieGrid.remove(x, y)
+                    self.kills = self.kills + 1
+                    let reward = 20
+                    if zombie.maxHp > 2 {
+                        reward = 45
+                    }
+                    self.score = self.score + reward * 5
+                    self.cash = self.cash + reward
+                    self.notify("ZOMBIE DOWN +$" + string(reward), 8)
+                    if random.between(0, 10) == 0 {
+                        self.spawnMedkit()
+                    }
+                } else {
+                    self.zombies[i] = zombie
+                }
+                self.repaintTile(x, y)
+                hit = true
+                break
+            }
+        }
+        return hit
+    }
+
+    fn trace(self: Game, dx: int, dy: int, length: int, damage: int, pierce: bool, tone: string) void {
+        let bossHit = false
+        for step in length {
+            let x = self.px + dx * (step + 1)
+            let y = self.py + dy * (step + 1)
+            if self.isWall(x, y) {
+                break
+            }
+            let glyph = "-"
+            if dy != 0 {
+                glyph = "|"
+            }
+            self.sparks.push(entity.Spark(x, y, 3, glyph, tone))
+            let hit = false
+            if self.bossCovers(x, y) {
+                if !bossHit {
+                    hit = self.damageAt(x, y, damage)
+                    bossHit = true
+                }
+            } else {
+                hit = self.damageAt(x, y, damage)
+            }
+            self.repaintTile(x, y)
+            if hit && !pierce {
+                break
+            }
+        }
+    }
+
+    fn splash(self: Game, x: int, y: int, radius: int, damage: int) void {
+        let bossHit = false
+        for oy in radius * 2 + 1 {
+            for ox in radius * 2 + 1 {
+                let px = x + ox - radius
+                let py = y + oy - radius
+                if self.isWall(px, py) {
+                    continue
+                }
+                if self.bossCovers(px, py) {
+                    if bossHit {
+                        continue
+                    }
+                    bossHit = true
+                }
+                self.sparks.push(entity.Spark(px, py, 4, "*", "red"))
+                self.damageAt(px, py, damage)
+                self.repaintTile(px, py)
+            }
+        }
+    }
+
+    fn melee(self: Game) void {
+        if self.frame - self.lastMelee < 2 {
+            return
+        }
+        self.lastMelee = self.frame
+        if self.cloaked() {
+            self.cloakUntil = 0
+            self.repaintTile(self.px, self.py)
+        }
+        let on = true
+        for y in 3 {
+            for x in 3 {
+                let tx = self.px + x - 1
+                let ty = self.py + y - 1
+                if tx == self.px && ty == self.py {
+                    continue
+                }
+                if self.isWall(tx, ty) {
+                    continue
+                }
+                if self.damageAt(tx, ty, 3) {
+                    self.sparks.push(entity.Spark(tx, ty, 3, "/", "cyan"))
+                    self.repaintTile(tx, ty)
+                    on = false
+                    break
+                }
+            }
+
+            if !on {
+                break
+            }
+        }
+    }
+
+    fn shoot(self: Game) void {
+        if self.reloadFrames > 0 {
+            return
+        }
+        if self.ammo <= 0 {
+            self.handleEmpty()
+            if self.ammo <= 0 && self.reloadFrames == 0 {
+                self.notify("EMPTY! PRESS R", 12)
+            }
+            return
+        }
+        // Attacking reveals the player; stealth remains useful for exploration.
+        if self.cloaked() {
+            self.cloakUntil = 0
+            self.repaintTile(self.px, self.py)
+        }
+        self.ammo = self.ammo - 1
+        if self.weapon == "smg" {
+            self.ammo = self.ammo - 2
+            if self.ammo < 0 {
+                self.ammo = 0
+            }
+        }
+        self.stashAmmo()
+        self.muzzleFlash = 3
+        self.repaintTile(self.px, self.py)
+        let dx = 0
+        let dy = -1
+        if self.direction == 1 {
+            dx = 1
+            dy = 0
+        }
+        if self.direction == 2 {
+            dy = 1
+        }
+        if self.direction == 3 {
+            dx = -1
+            dy = 0
+        }
+        if self.weapon == "sniper" {
+            self.trace(dx, dy, 48, 99, true, "cyan")
+        } else if self.weapon == "railgun" {
+            self.trace(dx, dy, 25, 4, true, "magenta")
+        } else if self.weapon == "rifle" {
+            self.trace(dx, dy, 18, 3, false, "yellow")
+        } else if self.weapon == "pistol" {
+            self.trace(dx, dy, 12, 2, false, "white")
+        } else if self.weapon == "rocket" {
+            let lastX = self.px
+            let lastY = self.py
+            for depth in 17 {
+                let x = self.px + dx * (depth + 1)
+                let y = self.py + dy * (depth + 1)
+                if self.isWall(x, y) {
+                    break
+                }
+                lastX = x
+                lastY = y
+                self.sparks.push(entity.Spark(x, y, 3, "o", "yellow"))
+                self.repaintTile(x, y)
+                if self.bossCovers(x, y) || self.occupiedZombie(x, y) || self.nestAt(x, y) {
+                    break
+                }
+            }
+            self.splash(lastX, lastY, 2, 5)
+        } else if self.weapon == "flame" {
+            let bossHit = false
+            for depth in 5 {
+                let distance = depth + 1
+                let span = int((distance + 1) / 2)
+                for lane in span * 2 + 1 {
+                    let side = lane - span
+                    let x = self.px + dx * distance - dy * side
+                    let y = self.py + dy * distance + dx * side
+                    if !self.isWall(x, y) {
+                        self.sparks.push(entity.Spark(x, y, 3, "*", "red"))
+                        if !self.bossCovers(x, y) || !bossHit {
+                            self.damageAt(x, y, 1)
+                            if self.bossCovers(x, y) {
+                                bossHit = true
+                            }
+                        }
+                        self.repaintTile(x, y)
+                    }
+                }
+            }
+        } else if self.weapon == "smg" {
+            for lane in 3 {
+                let side = lane - 1
+                for depth in 10 {
+                    let spread = 0
+                    if depth > 4 {
+                        spread = 1
+                    }
+                    let x = self.px + dx * (depth + 1) - dy * side * spread
+                    let y = self.py + dy * (depth + 1) + dx * side * spread
+                    if self.isWall(x, y) {
+                        break
+                    }
+                    self.sparks.push(entity.Spark(x, y, 2, ".", "yellow"))
+                    self.repaintTile(x, y)
+                    if self.damageAt(x, y, 1) {
+                        break
+                    }
+                }
+            }
+        } else {
+            for lane in 3 {
+                let side = lane - 1
+                for depth in 8 {
+                    let spread = 0
+                    if depth >= 3 {
+                        spread = 1
+                    }
+                    if depth >= 6 {
+                        spread = 2
+                    }
+                    let x = self.px + dx * (depth + 1) - dy * side * spread
+                    let y = self.py + dy * (depth + 1) + dx * side * spread
+                    if self.isWall(x, y) {
+                        break
+                    }
+                    self.sparks.push(entity.Spark(x, y, 3, "*", "yellow"))
+                    self.repaintTile(x, y)
+                    if self.damageAt(x, y, 2) {
+                        break
+                    }
+                }
+            }
+        }
+        self.handleEmpty()
+    }
+
+    fn occupiedZombie(self: Game, x: int, y: int) bool {
+        return !isNil(self.zombieGrid.get(x, y))
+    }
+
+    fn tryEnemyShot(self: Game, x: int, y: int, damage: int) bool {
+        let distance = self.distance(x, y)
+        if distance < 2 || distance > 14 || self.projectiles.length() >= 18 {
+            return false
+        }
+        let dx = 0
+        let dy = 0
+        if self.px == x {
+            if self.py < y {
+                dy = -1
+            } else {
+                dy = 1
+            }
+        } else if self.py == y {
+            if self.px < x {
+                dx = -1
+            } else {
+                dx = 1
+            }
+        } else {
+            return false
+        }
+        let clear = true
+        for i in distance - 1 {
+            if self.isWall(x + dx * (i + 1), y + dy * (i + 1)) {
+                clear = false
+                break
+            }
+        }
+        if clear {
+            self.projectiles.push(entity.Projectile(x, y, dx, dy, damage))
+            self.repaintTile(x, y)
+        }
+        return clear
+    }
+
+    fn stepProjectiles(self: Game) void {
+        let count = self.projectiles.length()
+        for offset in count {
+            let i = count - offset - 1
+            let shot = self.projectiles[i]
+            self.repaintTile(shot.x, shot.y)
+            let hit = shot.x == self.px && shot.y == self.py
+            if !hit {
+                shot.x = shot.x + shot.dx
+                shot.y = shot.y + shot.dy
+                hit = shot.x == self.px && shot.y == self.py
+            }
+            shot.life = shot.life - 1
+            if hit {
+                self.hurt(shot.damage, "ENEMY PROJECTILE HIT!")
+                self.projectiles.del(i)
+            } else if shot.life <= 0 || self.isWall(shot.x, shot.y) {
+                self.projectiles.del(i)
+            } else {
+                self.projectiles[i] = shot
+                self.repaintTile(shot.x, shot.y)
+            }
+        }
+    }
+
+    fn onKey(self: Game, key: string) void {
+        let pressed = key.toLowerCase()
+        if pressed == "ctrl+c" {
+            self.saveProgress("EXIT SAVED")
+            self.running = false
+            return
+        }
+        if pressed == "v" && !self.gameOver {
+            self.saveProgress("MANUAL SAVE OK")
+            if self.shopOpen {
+                self.shopNotice = self.message
+                self.showShop()
+            }
+            return
+        }
+        if self.shopOpen {
+            if pressed == "b" || pressed == "escape" {
+                self.shopOpen = false
+                self.drawInitial()
+            } else if pressed == "n" || pressed == "right" || pressed == "tab" {
+                self.shopPage = (self.shopPage + 1) % 4
+                self.shopNotice = ""
+                self.showShop()
+            } else if pressed == "m" || pressed == "left" {
+                self.shopPage = (self.shopPage + 3) % 4
+                self.shopNotice = ""
+                self.showShop()
+            } else {
+                for i in 8 {
+                    if pressed == string(i + 1) {
+                        self.selectShop(i)
+                        break
+                    }
+                }
+            }
+            return
+        }
+        if self.menuOpen {
+            self.menuKey(pressed)
+            return
+        }
+        if self.gameOver {
+            if pressed == "r" || pressed == "escape" || pressed == "enter" {
+                self.reset()
+                self.menuOpen = true
+                self.drawInitial()
+            }
+            return
+        }
+        if pressed == "escape" {
+            self.menuOpen = true
+            self.menuPage = 0
+            self.menuSelection = 0
+            self.drawInitial()
+            return
+        }
+        if pressed == "b" {
+            self.openShop()
+            return
+        }
+        if pressed == "p" {
+            self.paused = !self.paused
+            if !self.paused {
+                self.updateCamera()
+            }
+            self.drawInitial()
+            return
+        }
+        if self.paused {
+            if pressed == "left" || pressed == "a" {
+                self.panCamera(-1, 0)
+            } else if pressed == "right" || pressed == "d" {
+                self.panCamera(1, 0)
+            } else if pressed == "up" || pressed == "w" {
+                self.panCamera(0, -1)
+            } else if pressed == "down" || pressed == "s" {
+                self.panCamera(0, 1)
+            }
+            return
+        }
+        if pressed == "n" && self.waveClear {
+            self.nextWave()
+            return
+        }
+        if pressed == "r" {
+            self.startReload()
+            return
+        }
+        if pressed == "c" {
+            self.activateCloak()
+            return
+        }
+        let face = key == pressed
+        if pressed == "w" || pressed == "up" {
+            self.move(0, -1, face)
+        } else if pressed == "s" || pressed == "down" {
+            self.move(0, 1, face)
+        } else if pressed == "a" || pressed == "left" {
+            self.move(-1, 0, face)
+        } else if pressed == "d" || pressed == "right" {
+            self.move(1, 0, face)
+        } else if pressed == "i" {
+            self.direction = 0
+            self.repaintTile(self.px, self.py)
+        } else if pressed == "l" {
+            self.direction = 1
+            self.repaintTile(self.px, self.py)
+        } else if pressed == "k" {
+            self.direction = 2
+            self.repaintTile(self.px, self.py)
+        } else if pressed == "j" {
+            self.direction = 3
+            self.repaintTile(self.px, self.py)
+        } else if pressed == "f" {
+            self.meleeUntil = self.frame + 1
+            self.melee()
+        } else if pressed == " " {
+            self.shoot()
+        } else {
+            for i in weapons.count() {
+                if pressed == string(i + 1) {
+                    self.equip(weapons.id(i))
+                    break
+                }
+            }
+        }
+    }
+
+    fn menuKey(self: Game, pressed: string) void {
+        if self.menuPage == 1 {
+            if pressed == "escape" || pressed == "enter" {
+                self.menuPage = 0
+                self.drawInitial()
+            }
+            return
+        }
+        if self.menuPage == 2 {
+            if pressed == "y" {
+                self.reset(false)
+                self.menuOpen = true
+                self.saveProgress("NEW CAMPAIGN SAVED")
+            } else if pressed == "n" || pressed == "escape" {
+                self.menuPage = 0
+            }
+            self.drawInitial()
+            return
+        }
+        if pressed == "up" || pressed == "w" {
+            self.menuSelection = (self.menuSelection + 3) % 4
+        } else if pressed == "down" || pressed == "s" {
+            self.menuSelection = (self.menuSelection + 1) % 4
+        } else if pressed == "b" {
+            self.openShop()
+        } else if pressed == "enter" || pressed == " " {
+            if self.menuSelection == 0 {
+                self.deployed = true
+                self.menuOpen = false
+                self.handleEmpty()
+            } else if self.menuSelection == 1 {
+                self.openShop()
+            } else if self.menuSelection == 2 {
+                self.menuPage = 1
+            } else {
+                self.menuPage = 2
+            }
+        } else if pressed == "escape" && self.deployed {
+            self.menuOpen = false
+        }
+        self.drawInitial()
+    }
+
+    fn addLayer(self: Game, layer: Layer) void {
+        self.layers.push(layer)
+    }
+
+    fn drawLayer(self: Game, layer: Layer, canvas: any) void {
+        layer.draw(canvas, self, self.frame)
+    }
+
+    fn start(self: Game, surface: any) void {
+        if surface.width != 72 || surface.height != 25 {
+            panic("Nubo Shooter requires a 72x25 surface")
+        }
+        self.drawInitial()
+    }
+
+    fn renderFrame(self: Game) string {
+        let surface = headless.Surface(72, 25)
+        self.start(surface)
+        self.draw(surface)
+        self.drawInitial()
+        return surface.plain()
+    }
+
+    // Coalesce invalidation until the next renderer frame.
+    fn drawInitial(self: Game) void {
+        self.fullRedraw = true
+        self.invalidateWorld()
+        self.hudDirty = true
+    }
+
+    fn invalidateWorld(self: Game) void {
+        for y in self.height {
+            self.dirtyRows[y] = true
+        }
+        self.worldDirty = true
+    }
+
+    fn repaintTile(self: Game, x: int, y: int) void {
+        if self.camera.contains(x, y) {
+            self.dirtyRows[y - self.camera.y] = true
+            self.worldDirty = true
+        }
+    }
+
+    fn drawTile(self: Game, surface: any, x: int, y: int, glyph: string, tone: string) void {
+        if self.worldDirty && self.camera.contains(x, y) {
+            if self.dirtyRows[y - self.camera.y] {
+                self.camera.put(surface, x, y, glyph, tone, 2, 3)
+            }
+        }
+    }
+
+    fn refreshHud(self: Game) void {
+        let cloakActive = self.cloaked()
+        let sprintActive = self.boosted()
+        let stats = self.weapon + " " + string(self.ammo) + " " + string(self.cash) + " " + string(self.wave) + " " + string(self.health) + " " + string(self.maxHealth) + " " + string(self.shield) + " " + string(self.maxShield) + " " + string(self.kills) + " " + string(self.score) + " " + string(self.zombies.length()) + " " + string(self.keys) + " " + string(self.refillCharges) + " " + string(self.cloakCharges) + " " + string(cloakActive) + " " + string(sprintActive)
+        if !isNil(self.boss) {
+            stats = stats + " BOSS " + string(self.boss.hp)
+        }
+        if !isNil(self.nest) {
+            stats = stats + " NEST " + string(self.nest.hp)
+        }
+        let status = self.message
+        if self.gameOver {
+            status = "YOU DIED - ENTER TO MENU"
+        } else if self.paused {
+            status = "PAUSED / FREE CAMERA " + string(self.camera.x) + "," + string(self.camera.y)
+        } else if self.reloadFrames > 0 {
+            status = "RELOADING..."
+        } else if self.waveClear && self.messageUntil < self.frame {
+            status = "AREA CLEAR - EXPLORE OR N NEXT WAVE"
+        }
+        if stats != self.lastStats || status != self.lastStatus {
+            self.lastStats = stats
+            self.lastStatus = status
+            self.hudDirty = true
+        }
+    }
+
+    fn draw(self: Game, surface: any) void {
+        if self.shopOpen {
+            if self.fullRedraw {
+                surface.clear()
+                shop.draw(surface, self)
+                self.fullRedraw = false
+            }
+            return
+        }
+        if self.menuOpen {
+            if self.fullRedraw {
+                surface.clear()
+                menu.draw(surface, self)
+                self.fullRedraw = false
+            }
+            return
+        }
+        self.refreshHud()
+        if self.fullRedraw {
+            surface.clear()
+            self.invalidateWorld()
+            self.hudDirty = true
+        }
+        for i in self.layers.length() {
+            self.drawLayer(self.layers[i], surface)
+        }
+        if self.worldDirty {
+            for y in self.height {
+                self.dirtyRows[y] = false
+            }
+        }
+        self.fullRedraw = false
+        self.worldDirty = false
+        self.hudDirty = false
+    }
+}

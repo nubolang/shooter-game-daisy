@@ -1,0 +1,47 @@
+struct World {
+    floorDots: bool
+}
+
+impl World {
+    fn init(self: World, floorDots: bool = true) void {
+        self.floorDots = floorDots
+    }
+
+    fn draw(self: World, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty {
+            return
+        }
+        for y in game.height {
+            if !game.dirtyRows[y] {
+                continue
+            }
+            let row = game.terrain.row(y + game.camera.y)
+            let visible = row.substring(game.camera.x, game.camera.x + game.width)
+            if !self.floorDots {
+                visible = visible.replace(".", " ")
+            }
+            canvas.text(2, y + 3, visible, "floor")
+            let door = visible.indexOf("+")
+            if door >= 0 {
+                canvas.put(2 + door, y + 3, "+", "yellow")
+            }
+            // Overlay contiguous wall runs, not individual cells.
+            let x = 0
+            while x < visible.length() {
+                let rest = visible.substring(x, visible.length())
+                let next = rest.indexOf("#")
+                if next < 0 {
+                    x = visible.length()
+                } else {
+                    let start = x + next
+                    let end = start + 1
+                    while end < visible.length() && string(visible[end]) == "#" {
+                        end = end + 1
+                    }
+                    canvas.text(2 + start, y + 3, visible.substring(start, end), "wall")
+                    x = end
+                }
+            }
+        }
+    }
+}

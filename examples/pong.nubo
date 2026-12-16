@@ -1,0 +1,137 @@
+import daisy from "@nubolang/daisy/daisy"
+import cli from "@nubolang/daisy/render/cli/cli"
+
+// A real-time game built from continuous objects, not tiles.
+struct Pong {
+    running: bool
+    width: int
+    height: int
+    left: any
+    right: any
+    ball: any
+    score: int
+    opponentScore: int
+    dirty: bool
+}
+
+impl Pong {
+    fn init(self: Pong) void {
+        self.running = true
+        self.width = 48
+        self.height = 19
+        self.left = daisy.Entity(2.0, 8.0, 1.0, 4.0)
+        self.right = daisy.Entity(45.0, 8.0, 1.0, 4.0)
+        self.ball = daisy.Entity(24.0, 10.0)
+        self.score = 0
+        self.opponentScore = 0
+        self.resetBall(1.0)
+        self.dirty = true
+    }
+
+    fn resetBall(self: Pong, direction: float) void {
+        let ball = self.ball
+        ball.x = 24.0
+        ball.y = 10.0
+        ball.vx = direction * 14.0
+        ball.vy = 6.0
+        self.ball = ball
+    }
+
+    fn start(self: Pong, canvas: any) void {
+        if canvas.width != self.width || canvas.height != self.height {
+            panic("Pong requires a 48x19 canvas")
+        }
+    }
+
+    fn onKey(self: Pong, key: string) void {
+        let pressed = key.toLowerCase()
+        let paddle = self.left
+        if pressed == "q" {
+            self.running = false
+        } else if pressed == "w" {
+            paddle.move(0.0, -1.0)
+        } else if pressed == "s" {
+            paddle.move(0.0, 1.0)
+        }
+        if paddle.y < 3.0 {
+            paddle.y = 3.0
+        }
+        if paddle.y > 16.0 - paddle.height {
+            paddle.y = 16.0 - paddle.height
+        }
+        self.left = paddle
+        self.dirty = true
+    }
+
+    fn update(self: Pong, dt: float) void {
+        let ball = self.ball
+        let left = self.left
+        let right = self.right
+        if ball.y > right.y + 2.0 {
+            right.move(0.0, 8.0 * dt)
+        } else if ball.y < right.y + 1.0 {
+            right.move(0.0, -8.0 * dt)
+        }
+        if right.y < 3.0 {
+            right.y = 3.0
+        }
+        if right.y > 16.0 - right.height {
+            right.y = 16.0 - right.height
+        }
+        ball.integrate(dt)
+        if ball.y < 3.0 {
+            ball.y = 3.0
+            ball.vy = 0.0 - ball.vy
+        } else if ball.y > 15.0 {
+            ball.y = 15.0
+            ball.vy = 0.0 - ball.vy
+        }
+        if ball.vx < 0.0 && ball.overlaps(left) {
+            ball.x = left.x + left.width
+            ball.vx = 0.0 - ball.vx
+        } else if ball.vx > 0.0 && ball.overlaps(right) {
+            ball.x = right.x - ball.width
+            ball.vx = 0.0 - ball.vx
+        }
+        self.ball = ball
+        self.right = right
+        if ball.x < 1.0 {
+            self.opponentScore = self.opponentScore + 1
+            self.resetBall(1.0)
+        } else if ball.x > 46.0 {
+            self.score = self.score + 1
+            self.resetBall(-1.0)
+        }
+        self.dirty = true
+    }
+
+    fn draw(self: Pong, canvas: any) void {
+        if !self.dirty {
+            return
+        }
+        let left = self.left
+        let right = self.right
+        let ball = self.ball
+        canvas.clear()
+        canvas.text(2, 0, "DAISY PONG", "cyan")
+        canvas.text(29, 0, string(self.score) + " : " + string(self.opponentScore), "white")
+        canvas.rect(0, 2, self.width, 15, "darkgray")
+        for i in 6 {
+            canvas.fillRect(24, i * 2 + 4, 1, 1, "gray")
+        }
+        canvas.fillRect(int(left.x), int(left.y), int(left.width), int(left.height), "green")
+        canvas.fillRect(int(right.x), int(right.y), int(right.width), int(right.height), "magenta")
+        canvas.fillRect(int(ball.x), int(ball.y), 1, 1, "yellow")
+        canvas.text(2, 18, "UP/DOWN OR W/S MOVE   Q EXIT", "gray")
+        self.dirty = false
+    }
+}
+
+let renderer = cli.Renderer(48, 19)
+let keyboard = cli.Keyboard(["up", "down", "w", "s"], repeatInterval: 50, interruptKey: "q", escapeQuits: true)
+keyboard.bind("up", "w")
+keyboard.bind("down", "s")
+keyboard.bind("Q", "q")
+let engine = daisy.Engine(renderer, keyboard, 20, 20, quitKey: "q", ready: fn(output: any) bool { return output.fits() })
+let game = Pong()
+engine.run(game)

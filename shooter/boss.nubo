@@ -1,0 +1,26 @@
+// A four-cell (2x2) boss, representing ten standard 2-HP enemies.
+struct Boss {
+    x: int
+    y: int
+    size: int
+    hp: int
+    maxHp: int
+    attackDelay: int
+    shootDelay: int
+}
+
+impl Boss {
+    fn init(self: Boss, x: int, y: int) void {
+        self.x = x
+        self.y = y
+        self.size = 2
+        self.hp = 20
+        self.maxHp = 20
+        self.attackDelay = 0
+        self.shootDelay = 0
+    }
+
+    fn covers(self: Boss, x: int, y: int) bool {
+        return x >= self.x && x < self.x + self.size && y >= self.y && y < self.y + self.size
+    }
+}

@@ -1,0 +1,15 @@
+import daisy from "@nubolang/daisy/daisy"
+import cli from "@nubolang/daisy/render/cli/cli"
+import shooter from "../shooter/shooter"
+import radar from "./radar"
+import theme from "../shooter/theme"
+
+let game = shooter.Scene()
+game.addLayer(radar.Radar())
+let renderer = cli.Renderer(72, 25)
+theme.apply(renderer)
+let input = cli.Keyboard(["up", "down", "left", "right", "w", "a", "s", "d"], interruptKey: "ctrl+c", escapeQuits: false)
+let engine = daisy.Engine(renderer, input, quitKey: "ctrl+c", ready: fn(output: any) bool {
+    return output.fits()
+})
+engine.run(game)

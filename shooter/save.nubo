@@ -1,0 +1,119 @@
+import io from "@std/io"
+import json from "@std/json"
+import os from "@std/os"
+import gear from "./gear"
+import weapons from "./weapons"
+import exploration from "./exploration"
+
+const PATH = __dir__ + "/state.json"
+
+// Checkpoints persist equipment and progression, not transient arena objects.
+fn save(game: any) bool {
+    let data = {
+        "version": 3,
+        "cash": game.cash,
+        "wave": game.wave,
+        "health": game.health,
+        "kills": game.kills,
+        "score": game.score,
+        "weapon": game.weapon,
+        "unlocked": game.unlocked,
+        "magazines": game.magazines,
+        "armorTier": game.armorTier,
+        "shield": game.shield,
+        "autoReload": game.autoReload,
+        "fastReload": game.fastReload,
+        "refillCharges": game.refillCharges,
+        "cloakCharges": game.cloakCharges
+    }
+    catch saveError {
+        io.writeFile(PATH, json.stringify(data))
+    }
+    return isNil(saveError)
+}
+
+fn load(game: any) bool {
+    if !os.exists(PATH) {
+        return false
+    }
+    catch loadError {
+        let file = io.open(PATH, "r")
+        let data = json.parse(file.readAll())
+        file.close()
+        let version = int(data["version"])
+        if version != 2 && version != 3 {
+            panic("Unsupported save format")
+        }
+        let cash = int(data["cash"])
+        let wave = int(data["wave"])
+        let health = int(data["health"])
+        let kills = int(data["kills"])
+        let score = int(data["score"])
+        let tier = 0
+        let shield = 0
+        let autoReload = false
+        let fastReload = false
+        let refillCharges = 0
+        let cloakCharges = 0
+        if version == 3 {
+            tier = int(data["armorTier"])
+            shield = int(data["shield"])
+            autoReload = bool(data["autoReload"])
+            fastReload = bool(data["fastReload"])
+            refillCharges = int(data["refillCharges"])
+            cloakCharges = int(data["cloakCharges"])
+        }
+        if tier < 0 || tier > 2 || shield < 0 || shield > gear.maxShield(tier) || refillCharges < 0 || refillCharges > 3 || cloakCharges < 0 || cloakCharges > 3 {
+            panic("Invalid equipment save")
+        }
+        if cash < 0 || wave < 1 || health < 0 || health > gear.maxHealth(tier) || kills < 0 || score < 0 {
+            panic("Invalid save")
+        }
+        let unlocks = data["unlocked"]
+        let magazines = data["magazines"]
+        let validUnlocks: []any = []
+        let validMagazines: []any = []
+        for i in weapons.count() {
+            validUnlocks.push(bool(unlocks[i]))
+            let amount = int(magazines[i])
+            if amount < 0 {
+                panic("Invalid magazine")
+            }
+            validMagazines.push(exploration.clamp(amount, 0, weapons.capacity(weapons.id(i))))
+        }
+        validUnlocks[0] = true
+        let selected = "shotgun"
+        let loadedWeapon = string(data["weapon"])
+        for i in weapons.count() {
+            if validUnlocks[i] && loadedWeapon == weapons.id(i) {
+                selected = loadedWeapon
+            }
+        }
+        // Commit only after the entire checkpoint validates.
+        game.cash = cash
+        game.wave = wave
+        game.armorTier = tier
+        game.maxHealth = gear.maxHealth(tier)
+        game.maxShield = gear.maxShield(tier)
+        game.health = health
+        if health == 0 {
+            game.health = game.maxHealth
+        }
+        game.shield = shield
+        if game.health < game.maxHealth {
+            game.shield = 0
+        }
+        game.autoReload = autoReload
+        game.fastReload = fastReload
+        game.refillCharges = refillCharges
+        game.cloakCharges = cloakCharges
+        game.kills = kills
+        game.score = score
+        game.weapon = selected
+        game.unlocked = validUnlocks
+        game.magazines = validMagazines
+        let selectedSlot = weapons.slot(selected)
+        game.ammo = int(validMagazines[selectedSlot])
+    }
+    return isNil(loadError)
+}

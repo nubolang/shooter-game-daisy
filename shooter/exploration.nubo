@@ -1,0 +1,123 @@
+// Bounded per-wave objects. Layout construction runs only on wave creation.
+struct Pickup {
+    x: int
+    y: int
+    kind: string
+    glyph: string
+    tone: string
+}
+
+impl Pickup {
+    fn init(self: Pickup, x: int, y: int, kind: string, glyph: string, tone: string) void {
+        self.x = x
+        self.y = y
+        self.kind = kind
+        self.glyph = glyph
+        self.tone = tone
+    }
+}
+
+struct Nest {
+    x: int
+    y: int
+    hp: int
+    maxHp: int
+    nextSpawn: int
+}
+
+impl Nest {
+    fn init(self: Nest, x: int, y: int, hp: int, nextSpawn: int) void {
+        self.x = x
+        self.y = y
+        self.hp = hp
+        self.maxHp = hp
+        self.nextSpawn = nextSpawn
+    }
+}
+
+fn clamp(value: int, low: int, high: int) int {
+    if value < low {
+        return low
+    }
+    if value > high {
+        return high
+    }
+    return value
+}
+
+fn corridor(terrain: any, x: int, y: int, tx: int, ty: int) void {
+    let cx = x
+    let cy = y
+    terrain.set(cx, cy, " ")
+    while cx != tx {
+        if cx < tx {
+            cx = cx + 1
+        } else {
+            cx = cx - 1
+        }
+        terrain.set(cx, cy, " ")
+    }
+    while cy != ty {
+        if cy < ty {
+            cy = cy + 1
+        } else {
+            cy = cy - 1
+        }
+        terrain.set(cx, cy, " ")
+    }
+}
+
+fn build(game: any) void {
+    let terrain = game.terrain
+    let w = game.worldWidth
+    let h = game.worldHeight
+    let px = game.px
+    let py = game.py
+    let roomX = 3
+    let nestX = w - 5
+    let doorOffset = 10
+    let approach = 1
+    if game.wave % 2 == 1 {
+        roomX = w - 14
+        nestX = 4
+        doorOffset = 0
+        approach = -1
+    }
+    let roomY = clamp(py - 3, 2, h - 9)
+    game.roomX = roomX
+    game.roomY = roomY
+    let doorY = roomY + 3
+    let doorX = roomX + doorOffset
+    let keyY = h - 3
+    if game.wave % 3 == 0 {
+        keyY = 2
+    }
+    // Lay the paths before the room, so no corridor can punch through its wall.
+    corridor(terrain, px, py, px, doorY)
+    corridor(terrain, px, doorY, doorX + approach, doorY)
+    corridor(terrain, px, py, px, keyY)
+    corridor(terrain, px, py, nestX, py)
+    for row in 7 {
+        if row == 0 || row == 6 {
+            terrain.setText(roomX, roomY + row, "###########")
+        } else {
+            terrain.setText(roomX, roomY + row, "#         #")
+        }
+    }
+    terrain.set(doorX, doorY, "+")
+    game.addPickup(Pickup(px, keyY, "key", "K", "yellow"))
+    game.addPickup(Pickup(roomX + 3, roomY + 2, "cache", "$", "good"))
+    game.addPickup(Pickup(roomX + 7, roomY + 4, "cloak", "C", "cyan"))
+    game.addPickup(Pickup(roomX + 5, roomY + 3, "ammo", "A", "yellow"))
+    let supplyX = px + int((nestX - px) / 3)
+    let speedX = px + int((nestX - px) * 2 / 3)
+    game.addPickup(Pickup(supplyX, py, "ammo", "A", "yellow"))
+    game.addPickup(Pickup(speedX, py, "speed", ">", "cyan"))
+    if game.wave >= 5 {
+        let hp = 8 + int(game.wave / 3)
+        if hp > 24 {
+            hp = 24
+        }
+        game.nest = Nest(nestX, py, hp, game.frame + 60)
+    }
+}

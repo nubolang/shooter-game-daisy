@@ -1,0 +1,32 @@
+// Permanent armor tiers and upgrade economy; values are game-owned.
+fn armorName(tier: int) string {
+    if tier == 1 {
+        return "TACTICAL VEST"
+    }
+    if tier == 2 {
+        return "SWAT ARMOR"
+    }
+    return "UNARMORED"
+}
+
+fn maxHealth(tier: int) int {
+    return 10 + tier * 3
+}
+
+fn maxShield(tier: int) int {
+    return tier * 6
+}
+
+fn armorPrice(tier: int) int {
+    if tier == 1 {
+        return 90
+    }
+    return 260
+}
+
+fn reloadTicks(base: int, fast: bool) int {
+    if fast {
+        return int((base + 1) / 2)
+    }
+    return base
+}

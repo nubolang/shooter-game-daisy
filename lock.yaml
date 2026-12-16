@@ -1,0 +1,7 @@
+version: "1"
+nubo_version: 0.6.0-alpha
+entries:
+    - name: nubolang/daisy
+      source: https://github.com/nubolang/daisy.git
+      commit_hash: da923b186b01806d11829b3395c188c16193b4e8
+      hash: sha256:4cebcc682b9e3feca37390e42a134d92c6fcbc43c6a83387d0297b4cbad5753b

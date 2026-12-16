@@ -1,0 +1,19 @@
+// Drop-in render layer. Any object with draw(canvas, game, frame) works.
+struct Radar {
+    enabled: bool
+}
+
+impl Radar {
+    fn init(self: Radar, enabled: bool = true) void {
+        self.enabled = enabled
+    }
+
+    fn draw(self: Radar, canvas: any, game: any, frame: int) void {
+        if !self.enabled {
+            return
+        }
+        let label = "RADAR | CONTACTS " + string(game.zombies.length())
+        canvas.fillRect(43, 0, 27, 1, "default", " ")
+        canvas.text(43, 0, label, "green")
+    }
+}

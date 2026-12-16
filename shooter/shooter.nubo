@@ -1,0 +1,53 @@
+import gameModule from "./game"
+import worldModule from "./layers/world"
+import zombieModule from "./layers/zombies"
+import playerModule from "./layers/player"
+import sparksModule from "./layers/sparks"
+import hudModule from "./layers/hud"
+import medkitModule from "./layers/medkits"
+import projectileModule from "./layers/projectiles"
+import explorationLayer from "./layers/exploration"
+import bossLayerModule from "./layers/boss"
+
+// Layer factories keep the module easy to extend in separate files.
+fn World(floorDots: bool = true) any {
+    return worldModule.World(floorDots)
+}
+
+fn Zombies(blink: bool = false) any {
+    return zombieModule.Zombies(blink)
+}
+
+fn Player(enabled: bool = true) any {
+    return playerModule.Player(enabled)
+}
+
+fn Sparks(enabled: bool = true) any {
+    return sparksModule.Sparks(enabled)
+}
+
+fn Medkits(enabled: bool = true) any {
+    return medkitModule.Medkits(enabled)
+}
+
+fn Boss(enabled: bool = true) any {
+    return bossLayerModule.BossLayer(enabled)
+}
+
+fn HUD(title: string = "NUBO SHOOTER  //  DAISY") any {
+    return hudModule.HUD(title)
+}
+
+fn Game(layers: []any, persist: bool = true) any {
+    return gameModule.Game(layers, persist)
+}
+
+fn Projectiles(enabled: bool = true) any {
+    return projectileModule.Projectiles(enabled)
+}
+
+fn Scene(persist: bool = true, mainMenu: bool = false) any {
+    let scene = Game([World(), Medkits(), explorationLayer.Exploration(), Zombies(), Boss(), Player(), Projectiles(), Sparks(), HUD()], persist)
+    scene.menuOpen = mainMenu
+    return scene
+}

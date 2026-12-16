@@ -1,0 +1,91 @@
+import daisy from "@nubolang/daisy/daisy"
+import headless from "@nubolang/daisy/render/headless/headless"
+
+fn check(ok: bool, message: string) void {
+    if !ok {
+        panic(message)
+    }
+}
+
+let actor = daisy.Entity(2.0, 3.0, 2.0, 2.0)
+actor.vx = 4.0
+actor.vy = -2.0
+actor.integrate(0.5)
+check(actor.x == 4.0 && actor.y == 2.0, "Continuous movement failed")
+let target = daisy.Entity(5.0, 3.0)
+check(actor.overlaps(target), "Rectangle collision failed")
+target.move(1.0, 0.0)
+check(!actor.overlaps(target), "Touching edges should not overlap")
+let camera = daisy.Camera2D(2.0, 3.0, 2.0)
+let point = camera.worldToScreen(4.0, 5.0)
+check(point.x == 4.0 && point.y == 4.0, "Camera transform failed")
+let restored = camera.screenToWorld(point.x, point.y)
+check(restored.x == 4.0 && restored.y == 5.0, "Camera inverse failed")
+let timer = daisy.Timer(1.0)
+check(!timer.update(0.5), "Timer expired early")
+check(timer.update(0.5), "Timer did not expire")
+check(timer.ready(), "Timer is not ready")
+check(!timer.update(0.5), "Timer triggered more than once")
+
+// A backend whose canvas has no rows or tile map at all.
+struct TestCanvas {
+    label: string
+}
+
+impl TestCanvas {
+    fn init(self: TestCanvas) void {
+        self.label = ""
+    }
+    fn clear(self: TestCanvas) void {
+        self.label = ""
+    }
+}
+
+struct TestRenderer {
+    lastFrame: string
+}
+
+impl TestRenderer {
+    fn init(self: TestRenderer) void {
+        self.lastFrame = ""
+    }
+    fn createCanvas(self: TestRenderer) any {
+        return TestCanvas()
+    }
+    fn open(self: TestRenderer) void {}
+    fn close(self: TestRenderer) void {}
+    fn present(self: TestRenderer, canvas: any) void {
+        self.lastFrame = canvas.label
+    }
+}
+
+struct TestScene {
+    running: bool
+}
+
+impl TestScene {
+    fn init(self: TestScene) void {
+        self.running = true
+    }
+    fn start(self: TestScene, canvas: any) void {}
+    fn onKey(self: TestScene, key: string) void {
+        if key == "q" {
+            self.running = false
+        }
+    }
+    fn update(self: TestScene, dt: float) void {}
+    fn draw(self: TestScene, canvas: any) void {
+        canvas.label = "Map-free frame"
+    }
+}
+
+let output = TestRenderer()
+let keys: []string = ["q"]
+let input = headless.ScriptedInput(keys)
+let engine = daisy.Engine(output, input)
+let scene = TestScene()
+engine.run(scene)
+let backend = engine.renderer
+check(backend.lastFrame == "Map-free frame", "Engine requires a cell canvas")
+check(engine.frames == 1, "First frame was not presented")
+println("Engine tests passed")

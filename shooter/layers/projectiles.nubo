@@ -1,0 +1,19 @@
+struct Projectiles {
+    enabled: bool
+}
+
+impl Projectiles {
+    fn init(self: Projectiles, enabled: bool = true) void {
+        self.enabled = enabled
+    }
+
+    fn draw(self: Projectiles, canvas: any, game: any, frame: int) void {
+        if !self.enabled || !game.worldDirty {
+            return
+        }
+        for i in game.projectiles.length() {
+            let shot = game.projectiles[i]
+            game.drawTile(canvas, shot.x, shot.y, "o", "magenta")
+        }
+    }
+}

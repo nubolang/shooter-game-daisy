@@ -1,0 +1,45 @@
+import cli from "@nubolang/daisy/render/cli/cli"
+import shooter from "../shooter/shooter"
+
+fn check(ok: bool, message: string) void {
+    if !ok {
+        panic(message)
+    }
+}
+
+// No terminal changes. Test the same encoder used by the actual game.
+let canvas = cli.Surface(12, 3)
+let renderer = cli.Renderer(12, 3)
+renderer.colored = true
+canvas.text(1, 0, "DAISY", "cyan")
+canvas.text(3, 0, "XX", "red")
+let row = canvas.rows[0]
+let runs = row.runs
+check(runs.length() > 0, "Color spans vanished after a partial write")
+let first = renderer.encode(canvas)
+check(first.includes("DA"), "First text segment was not rendered")
+check(first.includes("XX"), "Overlapping segment was not rendered")
+check(first.includes("\033[96m"), "Cyan span was not rendered")
+check(first.includes("\033[91m"), "Red span was not rendered")
+check(first.includes("Y"), "Suffix was not rendered")
+let unchanged = renderer.encode(canvas)
+check(unchanged == "", "Identical output was not skipped")
+
+// Reproduce the exact broken metadata from the supplied log.
+row = canvas.rows[0]
+row.runs = []
+row.dirty = true
+canvas.rows[0] = row
+let fallback = renderer.encode(canvas)
+check(fallback.includes("DAXXY"), "Invalid color metadata hid the glyphs")
+
+let game = shooter.Scene(false)
+let gameRenderer = cli.Renderer(72, 25)
+gameRenderer.colored = true
+let surface = gameRenderer.createCanvas()
+game.start(surface)
+game.draw(surface)
+let gameFrame = gameRenderer.encode(surface)
+check(gameFrame.includes("NUBO SHOOTER"), "The actual shooter frame has no title")
+check(gameFrame.includes("HP "), "The actual shooter frame has no HUD")
+println("Renderer regression tests passed")

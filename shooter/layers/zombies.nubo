@@ -1,0 +1,31 @@
+struct Zombies {
+    blink: bool
+}
+
+impl Zombies {
+    fn init(self: Zombies, blink: bool = false) void {
+        self.blink = blink
+    }
+
+    fn draw(self: Zombies, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty {
+            return
+        }
+        for i in game.zombies.length() {
+            let zombie = game.zombies[i]
+            let glyph = "Z"
+            if self.blink && frame % 8 >= 4 {
+                glyph = "z"
+            }
+            if zombie.maxHp > 2 {
+                glyph = "M"
+            }
+            let tone = "green"
+            if zombie.ranged {
+                glyph = "S"
+                tone = "yellow"
+            }
+            game.drawTile(canvas, zombie.x, zombie.y, glyph, tone)
+        }
+    }
+}

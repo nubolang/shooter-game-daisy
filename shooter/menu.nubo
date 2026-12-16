@@ -1,0 +1,47 @@
+import weapons from "./weapons"
+import gear from "./gear"
+
+fn item(canvas: any, y: int, label: string, selected: bool) void {
+    let tone = "white"
+    let prefix = "  "
+    if selected {
+        tone = "accent"
+        prefix = "> "
+    }
+    canvas.text(5, y, prefix + label, tone)
+}
+
+fn draw(canvas: any, game: any) void {
+    canvas.box(1, 1, 70, 23, "frame")
+    canvas.text(5, 3, "N U B O  /  S H O O T E R", "accent")
+    canvas.text(5, 5, "EXTRACTION PROTOCOL   //   SURVIVAL MODE", "muted")
+    if game.menuPage == 1 {
+        canvas.text(5, 8, "FIELD GUIDE", "yellow")
+        canvas.text(5, 10, "ARROWS / WASD move   IJKL aim   SPACE fire   F melee", "white")
+        canvas.text(5, 11, "SHIFT+WASD strafe   R reload   1-8 equip   V save", "white")
+        canvas.text(5, 12, "B shop   P pause / survey with arrows   ESC menu", "white")
+        canvas.text(5, 14, "K key   + locked door   $ supply cache   A instant ammo", "good")
+        canvas.text(5, 15, "> sprint boost   C cloak   X zombie nest (wave 5+)", "cyan")
+        canvas.text(5, 17, "Clear enemies and nests, explore, then N for next wave.", "white")
+        canvas.text(5, 19, "Shield absorbs damage first. Injury slows movement.", "muted")
+        canvas.text(5, 21, "ESC / ENTER BACK                      CTRL+C EXIT", "muted")
+        return
+    }
+    if game.menuPage == 2 {
+        canvas.text(5, 10, "START A NEW RUN?", "warning")
+        canvas.text(5, 12, "This replaces the current campaign checkpoint.", "white")
+        canvas.text(5, 15, "Y CONFIRM       N / ESC CANCEL", "muted")
+        return
+    }
+    let play = "DEPLOY  /  CONTINUE"
+    if game.deployed && !game.gameOver {
+        play = "RESUME MISSION"
+    }
+    item(canvas, 9, play, game.menuSelection == 0)
+    item(canvas, 11, "LOADOUT & BLACK MARKET", game.menuSelection == 1)
+    item(canvas, 13, "FIELD GUIDE", game.menuSelection == 2)
+    item(canvas, 15, "NEW CAMPAIGN", game.menuSelection == 3)
+    canvas.text(5, 18, "WAVE " + string(game.wave) + "    BALANCE $" + string(game.cash) + "    " + gear.armorName(game.armorTier), "good")
+    canvas.text(5, 19, "EQUIPPED: " + weapons.name(game.weapon), "white")
+    canvas.text(5, 22, "UP/DOWN SELECT   ENTER OPEN   B LOADOUT   CTRL+C EXIT", "muted")
+}

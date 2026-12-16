@@ -1,0 +1,73 @@
+import weapons from "./weapons"
+import gear from "./gear"
+
+fn entry(canvas: any, row: int, label: string, state: string, detail: string) void {
+    let y = 5 + row * 2
+    canvas.text(3, y, "[" + string(row + 1) + "] " + label, "white")
+    canvas.text(46, y, state, "good")
+    canvas.text(7, y + 1, detail, "muted")
+}
+
+fn tab(canvas: any, x: int, label: string, active: bool) void {
+    let tone = "muted"
+    if active {
+        tone = "accent"
+    }
+    canvas.text(x, 3, label, tone)
+}
+
+fn draw(canvas: any, game: any) void {
+    canvas.text(2, 0, "BLACK MARKET  //  LOADOUT", "accent")
+    canvas.text(2, 1, "BALANCE $" + string(game.cash) + "    WAVE " + string(game.wave), "good")
+    tab(canvas, 3, "WEAPONS", game.shopPage == 0)
+    tab(canvas, 19, "ARMOR", game.shopPage == 1)
+    tab(canvas, 35, "UPGRADES", game.shopPage == 2)
+    tab(canvas, 52, "SUPPLIES", game.shopPage == 3)
+    if game.shopPage == 0 {
+        for i in weapons.count() {
+            let id = weapons.id(i)
+            let state = "$" + string(weapons.price(id))
+            if game.unlocked[i] {
+                state = "OWNED / EQUIP"
+            }
+            if game.weapon == id {
+                state = "EQUIPPED"
+            }
+            entry(canvas, i, weapons.name(id), state, weapons.description(id))
+        }
+    } else if game.shopPage == 1 {
+        for i in 2 {
+            let tier = i + 1
+            let state = "$" + string(gear.armorPrice(tier))
+            if game.armorTier == tier {
+                state = "EQUIPPED"
+            } else if game.armorTier > tier {
+                state = "UPGRADED"
+            }
+            entry(canvas, i, gear.armorName(tier), state, "+ Max HP: " + string(gear.maxHealth(tier)) + "   Shield: " + string(gear.maxShield(tier)))
+        }
+        canvas.text(3, 12, "Shield takes hits before HP. Repair under SUPPLIES.", "muted")
+    } else if game.shopPage == 2 {
+        let autoState = "$120"
+        let fastState = "$180"
+        if game.autoReload {
+            autoState = "OWNED"
+        }
+        if game.fastReload {
+            fastState = "OWNED"
+        }
+        entry(canvas, 0, "AUTO RELOAD", autoState, "Starts reloading automatically on an empty magazine.")
+        entry(canvas, 1, "QUICK RELOAD", fastState, "Permanent 50% shorter reload time.")
+        entry(canvas, 2, "EMERGENCY AUTO REFILL", "$75", "Instant refill when empty. One charge, max 3.")
+        canvas.text(3, 13, "Refill charges: " + string(game.refillCharges) + "/3", "cyan")
+    } else {
+        entry(canvas, 0, "MEDICAL TREATMENT", "$50", "Restore up to 5 HP.")
+        entry(canvas, 1, "INSTANT AMMUNITION", "$35", "Refill the equipped weapon immediately.")
+        entry(canvas, 2, "SHIELD REPAIR", "$55", "Fully restore armor shield (requires full HP).")
+        entry(canvas, 3, "CLOAK CHARGE", "$85", "Press C in a mission for six seconds of stealth.")
+        canvas.text(3, 15, "Cloak charges: " + string(game.cloakCharges) + "/3", "cyan")
+    }
+    canvas.text(2, 21, game.shopNotice, "yellow")
+    canvas.text(2, 23, "LEFT/RIGHT TABS  1-8 BUY/EQUIP  B/ESC BACK  V SAVE", "muted")
+    canvas.text(2, 24, "CTRL+C SAVE & EXIT", "muted")
+}

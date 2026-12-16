@@ -1,0 +1,33 @@
+import time from "@std/time"
+import cli from "@nubolang/daisy/render/cli/cli"
+import shooter from "../shooter/shooter"
+
+// Measures actual Nubo runtime work without terminal writes or save I/O.
+let game = shooter.Scene(false)
+game.wave = 24
+let begin = time.monotonicNs()
+game.buildWave()
+let buildNs = time.monotonicNs() - begin
+let surface = cli.Surface(72, 25)
+let renderer = cli.Renderer(72, 25)
+renderer.colored = true
+game.start(surface)
+game.draw(surface)
+renderer.encode(surface)
+let bytesWritten = 0
+let count = 120
+let started = time.monotonicNs()
+for i in count {
+    // Alternating distant viewport positions stress full camera redraws.
+    game.px = 10 + (i % 2) * (game.worldWidth - 21)
+    game.py = 10 + (i % 2) * (game.worldHeight - 21)
+    game.updateCamera()
+    game.draw(surface)
+    let encoded = renderer.encode(surface)
+    bytesWritten = bytesWritten + encoded.length()
+}
+let elapsed = time.monotonicNs() - started
+println("Wave build ms: " + string(buildNs / 1000000))
+println("Camera frames: " + string(count))
+println("Average camera frame ms: " + string(elapsed / count / 1000000))
+println("Encoded bytes: " + string(bytesWritten))

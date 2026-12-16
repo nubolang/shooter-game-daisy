@@ -1,0 +1,7 @@
+name: nubo-shooter
+author:
+    name: nubolang
+    website: https://nubo.mrtn.vip
+packages:
+    - source: https://github.com/nubolang/daisy.git
+      commit: da923b1

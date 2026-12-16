@@ -1,0 +1,13 @@
+// Game-owned semantic tones. Daisy only interprets palette entries.
+fn apply(renderer: any) void {
+    renderer.setPalette({
+        "accent": "\x1b[1;96m",
+        "muted": "\x1b[90m",
+        "floor": "\x1b[38;5;240m",
+        "wall": "\x1b[38;5;250m",
+        "frame": "\x1b[38;5;67m",
+        "good": "\x1b[92m",
+        "warning": "\x1b[93m",
+        "danger": "\x1b[91m"
+    })
+}

@@ -1,0 +1,29 @@
+import terminal from "@std/terminal"
+import time from "@std/time"
+import io from "@std/io"
+
+let session = terminal.TerminalSession()
+defer session.close()
+let running = true
+session.onCtrlC(fn() { running = false })
+session.setRaw(true)
+session.setAlternateScreen(true)
+session.setCursorVisible(false)
+let held = session.setKeyEvents(true)
+let last = "Press a key"
+let builder = io.StringBuilder(1024)
+while running {
+    let stroke = session.pollKey(0)
+    if !isNil(stroke) {
+        last = string(stroke.key) + " / " + string(stroke.action) + " / " + inspect(stroke.text)
+        if stroke.key == "escape" && stroke.action != "release" {
+            running = false
+        }
+    }
+    builder.reset()
+    builder.append("\x1b[H\x1b[2JNative terminal input probe\r\n")
+    builder.append("Held-key support: " + string(held) + "\r\n")
+    builder.append(last + "\r\nEsc/Ctrl+C exits")
+    session.write(builder.string())
+    time.sleepUntil(time.monotonicNs() + 50000000)
+}

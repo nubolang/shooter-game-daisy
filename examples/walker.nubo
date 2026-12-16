@@ -1,0 +1,72 @@
+import grid from "@nubolang/daisy/grid/grid"
+import daisy from "@nubolang/daisy/daisy"
+import cli from "@nubolang/daisy/render/cli/cli"
+
+// A separate game, demonstrating Daisy without importing Nubo Shooter.
+struct Walker {
+    running: bool
+    terrain: any
+    player: any
+    camera: any
+    dirty: bool
+}
+
+impl Walker {
+    fn init(self: Walker) void {
+        self.running = true
+        self.terrain = grid.TileMap(100, 30, border: "|", solidGlyphs: "|", outside: "|")
+        self.player = grid.Actor(3, 3, "@", "cyan", true)
+        self.camera = grid.Camera(38, 14, 6, 4)
+        self.dirty = true
+        for y in 12 {
+            self.terrain.set(16, y + 2, "|")
+        }
+    }
+
+    fn start(self: Walker, surface: any) void {
+        self.dirty = true
+    }
+
+    fn onKey(self: Walker, key: string) void {
+        let pressed = key.toLowerCase()
+        if pressed == "q" {
+            self.running = false
+        } else if pressed == "w" {
+            self.dirty = self.player.move(0, -1, self.terrain) || self.dirty
+        } else if pressed == "a" {
+            self.dirty = self.player.move(-1, 0, self.terrain) || self.dirty
+        } else if pressed == "s" {
+            self.dirty = self.player.move(0, 1, self.terrain) || self.dirty
+        } else if pressed == "d" {
+            self.dirty = self.player.move(1, 0, self.terrain) || self.dirty
+        }
+        self.camera.follow(self.player.x, self.player.y, self.terrain.width, self.terrain.height)
+    }
+
+    fn update(self: Walker, dt: float) void {}
+
+    fn draw(self: Walker, surface: any) void {
+        if !self.dirty {
+            return
+        }
+        surface.clear()
+        surface.text(1, 0, "DAISY WALKER  /  ARROWS  /  Q EXIT", "green")
+        for y in self.camera.height {
+            let row = self.terrain.row(y + self.camera.y)
+            let visible = row.substring(self.camera.x, self.camera.x + self.camera.width)
+            surface.text(1, y + 2, visible, "gray")
+        }
+        self.player.draw(surface, self.camera, 1, 2)
+        self.dirty = false
+    }
+}
+
+let renderer = cli.Renderer(40, 17)
+let input = cli.Keyboard(["up", "down", "left", "right", "w", "a", "s", "d"], interruptKey: "q", escapeQuits: true)
+input.bind("up", "w")
+input.bind("down", "s")
+input.bind("left", "a")
+input.bind("right", "d")
+input.bind("Q", "q")
+let engine = daisy.Engine(renderer, input, quitKey: "q", ready: fn(output: any) bool { return output.fits() })
+engine.run(Walker())

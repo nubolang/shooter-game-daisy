@@ -1,0 +1,19 @@
+struct Sparks {
+    enabled: bool
+}
+
+impl Sparks {
+    fn init(self: Sparks, enabled: bool = true) void {
+        self.enabled = enabled
+    }
+
+    fn draw(self: Sparks, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty || !self.enabled {
+            return
+        }
+        for i in game.sparks.length() {
+            let spark = game.sparks[i]
+            game.drawTile(canvas, spark.x, spark.y, spark.glyph, spark.tone)
+        }
+    }
+}

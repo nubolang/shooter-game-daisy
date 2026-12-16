@@ -1,0 +1,36 @@
+struct BossLayer {
+    enabled: bool
+}
+
+impl BossLayer {
+    fn init(self: BossLayer, enabled: bool = true) void {
+        self.enabled = enabled
+    }
+
+    fn draw(self: BossLayer, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty || !self.enabled || isNil(game.boss) {
+            return
+        }
+        let b = game.boss
+        for y in b.size {
+            for x in b.size {
+                let glyph = "B"
+                if b.size == 2 {
+                    if x == 0 && y == 0 {
+                        glyph = "/"
+                    }
+                    if x == 1 && y == 0 {
+                        glyph = "\\"
+                    }
+                    if x == 0 && y == 1 {
+                        glyph = "["
+                    }
+                    if x == 1 && y == 1 {
+                        glyph = "]"
+                    }
+                }
+                game.drawTile(canvas, b.x + x, b.y + y, glyph, "magenta")
+            }
+        }
+    }
+}

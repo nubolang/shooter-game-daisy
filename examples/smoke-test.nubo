@@ -1,0 +1,66 @@
+import grid from "@nubolang/daisy/grid/grid"
+import cli from "@nubolang/daisy/render/cli/cli"
+import headless from "@nubolang/daisy/render/headless/headless"
+import shooter from "../shooter/shooter"
+
+fn check(ok: bool, message: string) void {
+    if !ok {
+        panic(message)
+    }
+}
+
+let canvas = cli.Surface(8, 4)
+let renderer = cli.Renderer(8, 4)
+renderer.colored = true
+let first = renderer.encode(canvas)
+check(first != "", "First frame must be emitted")
+check(renderer.encode(canvas) == "", "Unchanged frame must be skipped")
+canvas.text(1, 1, "abcde", "green")
+canvas.text(2, 1, "XY", "cyan")
+let overlapRow = canvas.rows[1]
+check(overlapRow.glyphs == " aXYde  ", "Overlapping text failed")
+let encoded = renderer.encode(canvas)
+check(encoded.includes("\033[2;1H"), "Changed row must be addressed")
+check(encoded.includes("\033[96m"), "Color run was lost")
+canvas.text(2, 1, "XY", "cyan")
+check(renderer.encode(canvas) == "", "Identical row must not be written")
+canvas.text(-2, 0, "1234", "white")
+let leftRow = canvas.rows[0]
+check(leftRow.glyphs == "34      ", "Left clipping failed")
+canvas.text(6, 0, "ABCDE")
+let rightRow = canvas.rows[0]
+check(rightRow.glyphs == "34    AB", "Right clipping failed")
+canvas.clearRow(1)
+let clearedRow = canvas.rows[1]
+check(clearedRow.glyphs == "        ", "Clear row failed")
+let output = headless.Renderer(8, 4)
+output.open()
+output.present(canvas)
+check(output.frame == canvas.plain(), "Headless renderer failed")
+
+let terrain = grid.TileMap(100, 40, border: "#", solidGlyphs: "#", outside: "#")
+check(isNil(terrain.rows[15]), "Terrain must be lazy")
+check(terrain.get(20, 15) == " ", "Default terrain failed")
+check(!isNil(terrain.rows[15]), "Terrain row must be cached")
+terrain.setText(20, 15, "###")
+check(terrain.solid(21, 15) && !terrain.solid(23, 15), "Terrain write failed")
+check(terrain.solid(-1, 15) && terrain.solid(99, 15), "Terrain boundary failed")
+let camera = grid.Camera(10, 8, 2, 2)
+check(camera.follow(98, 38, 100, 40), "Camera did not follow")
+check(camera.x == 90 && camera.y == 32, "Camera clamp failed")
+let spatial = grid.GridIndex(100, 40)
+spatial.set(3, 4, true)
+check(!isNil(spatial.get(3, 4)) && isNil(spatial.get(4, 4)), "Spatial lookup failed")
+spatial.remove(3, 4)
+check(isNil(spatial.get(3, 4)), "Spatial removal failed")
+let player = grid.Actor(19, 15)
+check(!player.move(1, 0, terrain), "Entity moved through a wall")
+check(player.move(-1, 0, terrain), "Entity movement failed")
+
+let game = shooter.Scene(false)
+let oldX = game.px
+game.onKey("right")
+check(game.px == oldX + 1 && game.direction == 1, "Arrow movement failed")
+game.onKey("W")
+check(game.direction == 1, "Shift strafing changed facing")
+println("Smoke tests passed: surface, CLI diff, headless, terrain, camera, spatial index and movement")

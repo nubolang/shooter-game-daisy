@@ -1,0 +1,15 @@
+import daisy from "@nubolang/daisy/daisy"
+import cli from "@nubolang/daisy/render/cli/cli"
+import shooter from "./shooter/shooter"
+import theme from "./shooter/theme"
+
+let fresh = env("SHOOTER_FRESH")
+let persist = isNil(fresh) || fresh == ""
+let renderer = cli.Renderer(72, 25)
+theme.apply(renderer)
+let movement: []string = ["up", "down", "left", "right", "w", "a", "s", "d"]
+let keyboard = cli.Keyboard(movement, repeatInterval: 85, repeatDelay: 125, interruptKey: "ctrl+c", escapeQuits: false)
+let engine = daisy.Engine(renderer, keyboard, tickRate: 12, fps: 30, quitKey: "ctrl+c", ready: fn(output: any) bool {
+    return output.fits()
+})
+engine.run(shooter.Scene(persist, mainMenu: true))

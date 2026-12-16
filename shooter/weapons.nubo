@@ -1,0 +1,195 @@
+// Add a weapon by extending this catalogue and its shot behavior in Game.shoot().
+fn count() int {
+    return 8
+}
+
+fn id(slot: int) string {
+    if slot == 1 {
+        return "flame"
+    }
+    if slot == 2 {
+        return "sniper"
+    }
+    if slot == 3 {
+        return "pistol"
+    }
+    if slot == 4 {
+        return "smg"
+    }
+    if slot == 5 {
+        return "rifle"
+    }
+    if slot == 6 {
+        return "rocket"
+    }
+    if slot == 7 {
+        return "railgun"
+    }
+    return "shotgun"
+}
+
+fn slot(id: string) int {
+    let result = 0
+    for i in count() {
+        if id == weaponsId(i) {
+            result = i
+            break
+        }
+    }
+    return result
+}
+
+fn weaponsId(index: int) string {
+    return id(index)
+}
+
+fn name(id: string) string {
+    if id == "flame" {
+        return "FLAMETHROWER"
+    }
+    if id == "sniper" {
+        return "SNIPER"
+    }
+    if id == "pistol" {
+        return "PISTOL"
+    }
+    if id == "smg" {
+        return "SMG"
+    }
+    if id == "rifle" {
+        return "ASSAULT RIFLE"
+    }
+    if id == "rocket" {
+        return "ROCKET LAUNCHER"
+    }
+    if id == "railgun" {
+        return "RAILGUN"
+    }
+    return "SHOTGUN"
+}
+
+fn capacity(id: string) int {
+    if id == "flame" {
+        return 28
+    }
+    if id == "sniper" {
+        return 4
+    }
+    if id == "pistol" {
+        return 12
+    }
+    if id == "smg" {
+        return 32
+    }
+    if id == "rifle" {
+        return 24
+    }
+    if id == "rocket" {
+        return 3
+    }
+    if id == "railgun" {
+        return 5
+    }
+    return 6
+}
+
+fn reloadTime(id: string) int {
+    if id == "flame" {
+        return 22
+    }
+    if id == "sniper" {
+        return 24
+    }
+    if id == "pistol" {
+        return 9
+    }
+    if id == "smg" {
+        return 16
+    }
+    if id == "rifle" {
+        return 16
+    }
+    if id == "rocket" {
+        return 27
+    }
+    if id == "railgun" {
+        return 30
+    }
+    return 14
+}
+
+fn price(id: string) int {
+    if id == "flame" {
+        return 160
+    }
+    if id == "sniper" {
+        return 260
+    }
+    if id == "pistol" {
+        return 65
+    }
+    if id == "smg" {
+        return 130
+    }
+    if id == "rifle" {
+        return 215
+    }
+    if id == "rocket" {
+        return 360
+    }
+    if id == "railgun" {
+        return 500
+    }
+    return 0
+}
+
+fn description(id: string) string {
+    if id == "flame" {
+        return "Wide flame cone, weak but great for crowds"
+    }
+    if id == "sniper" {
+        return "One-hit zombies, piercing line; bosses resist"
+    }
+    if id == "pistol" {
+        return "Cheap, accurate, quick to reload"
+    }
+    if id == "smg" {
+        return "Fast three-round burst and short spread"
+    }
+    if id == "rifle" {
+        return "Long-range, precise, high damage"
+    }
+    if id == "rocket" {
+        return "Explosive splash, very small magazine"
+    }
+    if id == "railgun" {
+        return "Heavy piercing energy beam"
+    }
+    return "Short-range spread, reliable starter gun"
+}
+
+// Three-line ASCII silhouettes for the paged black-market interface.
+fn art(id: string) string {
+    if id == "flame" {
+        return "   __[########]__\r\n  /===|________|==>\r\n      /_/    \\_\\"
+    }
+    if id == "sniper" {
+        return "      __   __________\r\n  ___/  \\_|__________>\r\n     |__|   \\_\\"
+    }
+    if id == "pistol" {
+        return "   ________\r\n  |___/____>\r\n      \\__\\"
+    }
+    if id == "smg" {
+        return "   ______________\r\n  |___|==|======>\r\n      |__|  \\_\\"
+    }
+    if id == "rifle" {
+        return "   ________________\r\n  /__/====|=======>>\r\n     \\___|   \\__\\"
+    }
+    if id == "rocket" {
+        return "    ________()======>\r\n  _|___RPG___|\r\n /___/   \\___\\"
+    }
+    if id == "railgun" {
+        return "    ___[########]___\r\n   /===[==========]=>\r\n       /_/     \\_\\"
+    }
+    return "    ______________\r\n  _/___/==========>\r\n /____/   \\_\\" 
+}

@@ -1,0 +1,5 @@
+import shooter from "../shooter/shooter"
+
+// No terminal mode changes and no checkpoint I/O.
+let game = shooter.Scene(false)
+println(game.renderFrame())

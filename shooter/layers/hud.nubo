@@ -1,0 +1,80 @@
+import weapons from "../weapons"
+
+fn clip(value: string, width: int) string {
+    if value.length() > width {
+        return value.substring(0, width)
+    }
+    return value
+}
+
+fn panel(canvas: any, title: string, hint: string, tone: string) void {
+    canvas.fillRect(19, 9, 34, 7, "default", glyph: " ")
+    canvas.box(19, 9, 34, 7, tone)
+    canvas.text(36 - int(title.length() / 2), 11, title, tone)
+    canvas.text(36 - int(hint.length() / 2), 13, hint, "white")
+}
+
+struct HUD {
+    title: string
+}
+
+impl HUD {
+    fn init(self: HUD, title: string = "NUBO SHOOTER") void {
+        self.title = title
+    }
+
+    fn draw(self: HUD, canvas: any, game: any, frame: int) void {
+        if game.fullRedraw {
+            canvas.text(2, 23, "ARROWS MOVE  SPACE FIRE  F MELEE  R RELOAD  B SHOP  C CLOAK", "muted")
+            canvas.text(2, 24, "P SURVEY  N NEXT WAVE  ESC MENU  V SAVE  CTRL+C EXIT", "muted")
+        }
+        if game.hudDirty {
+            canvas.clearRow(0)
+            canvas.clearRow(1)
+            canvas.clearRow(2)
+            let objectives = "W" + string(game.wave) + " Z" + string(game.zombies.length())
+            if !isNil(game.nest) {
+                objectives = objectives + " X" + string(game.nest.hp)
+            }
+            if !isNil(game.boss) {
+                objectives = objectives + " B" + string(game.boss.hp)
+            }
+            canvas.text(2, 0, clip(objectives, 22), "accent")
+            canvas.text(25, 0, clip("K" + string(game.kills) + " S" + string(game.score), 19), "white")
+            canvas.text(45, 0, clip("$" + string(game.cash), 15), "good")
+            canvas.text(61, 0, "KEY " + string(game.keys), "yellow")
+            let tone = "good"
+            if game.health * 3 <= game.maxHealth {
+                tone = "danger"
+            } else if game.health * 3 <= game.maxHealth * 2 {
+                tone = "warning"
+            }
+            canvas.text(2, 1, "HP[..........]", "muted")
+            let hpCells = int((game.health * 10 + game.maxHealth - 1) / game.maxHealth)
+            if hpCells > 0 {
+                canvas.fillRect(5, 1, hpCells, 1, tone, "=")
+            }
+            canvas.text(17, 1, string(game.health) + "/" + string(game.maxHealth), tone)
+            canvas.text(24, 1, "SH[......]", "muted")
+            if game.maxShield > 0 && game.shield > 0 {
+                let cells = int((game.shield * 6 + game.maxShield - 1) / game.maxShield)
+                canvas.fillRect(27, 1, cells, 1, "cyan", "=")
+            }
+            canvas.text(35, 1, string(game.shield) + "/" + string(game.maxShield), "cyan")
+            let ammo = weapons.name(game.weapon) + " " + string(game.ammo) + "/" + string(weapons.capacity(game.weapon))
+            canvas.text(42, 1, clip(ammo, 28), "white")
+            canvas.text(2, 2, clip(game.lastStatus, 40), "warning")
+            let effects = "R:" + string(game.refillCharges) + " C:" + string(game.cloakCharges)
+            if game.cloaked() {
+                effects = effects + " CLOAK"
+            }
+            if game.boosted() {
+                effects = effects + " SPRINT"
+            }
+            canvas.text(44, 2, clip(effects, 26), "cyan")
+        }
+        if game.fullRedraw && game.gameOver {
+            panel(canvas, "GAME OVER", "ENTER / R  MAIN MENU", "danger")
+        }
+    }
+}

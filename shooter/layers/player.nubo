@@ -1,0 +1,34 @@
+struct Player {
+    enabled: bool
+}
+
+impl Player {
+    fn init(self: Player, enabled: bool = true) void {
+        self.enabled = enabled
+    }
+
+    fn draw(self: Player, canvas: any, game: any, frame: int) void {
+        if !game.worldDirty || !self.enabled {
+            return
+        }
+        let glyph = "^"
+        if game.direction == 1 {
+            glyph = ">"
+        } else if game.direction == 2 {
+            glyph = "v"
+        } else if game.direction == 3 {
+            glyph = "<"
+        }
+        let tone = "cyan"
+        if game.hurtFlash > 0 {
+            tone = "red"
+        } else if game.cloaked() {
+            tone = "muted"
+        } else if game.boosted() {
+            tone = "good"
+        } else if game.muzzleFlash > 0 {
+            tone = "yellow"
+        }
+        game.drawTile(canvas, game.px, game.py, glyph, tone)
+    }
+}

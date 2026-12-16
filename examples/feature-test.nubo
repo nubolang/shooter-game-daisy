@@ -1,0 +1,92 @@
+import headless from "@nubolang/daisy/render/headless/headless"
+import grid from "@nubolang/daisy/grid/grid"
+import shooter from "../shooter/shooter"
+import weapons from "../shooter/weapons"
+import bossModule from "../shooter/boss"
+
+fn check(ok: bool, message: string) void {
+    if !ok {
+        panic(message)
+    }
+}
+
+let game = shooter.Scene(false)
+check(weapons.count() == 8 && weapons.slot("sniper") == 2, "Weapon catalogue failed")
+check(game.worldWidth == 84 && game.worldHeight == 26, "Unexpected first wave map")
+check(game.zombies.length() > 0 && game.zombies.length() <= 9, "Wave spawn failed")
+let first = game.zombies[0]
+check(game.occupiedZombie(first.x, first.y), "Spawn did not update occupancy")
+game.damageAt(first.x, first.y, 99)
+check(!game.occupiedZombie(first.x, first.y), "Death did not clear occupancy")
+game.wave = 10
+game.buildWave()
+check(!isNil(game.boss), "Boss did not spawn")
+check(game.boss.size == 2 && game.boss.hp == 20, "Boss initial state failed")
+check(game.worldWidth > 68 && game.worldHeight > 20, "Map growth failed")
+let bx = game.boss.x
+let by = game.boss.y
+for i in 3 {
+    game.damageAt(bx, by, 4)
+}
+check(!isNil(game.boss) && game.boss.size == 1, "Boss phase transition failed")
+for i in 2 {
+    game.damageAt(bx, by, 4)
+}
+check(isNil(game.boss), "Boss death failed")
+
+// Deterministic projectile fixtures, independent of random arena generation.
+game.terrain = grid.TileMap(game.worldWidth, game.worldHeight, solidGlyphs: "#+")
+game.zombies = []
+game.zombieGrid = grid.GridIndex(game.worldWidth, game.worldHeight)
+game.px = 20
+game.py = 10
+game.health = 10
+game.projectiles = []
+check(game.tryEnemyShot(24, 10, 1), "Aligned enemy shot did not spawn")
+for i in 4 {
+    game.stepProjectiles()
+}
+check(game.health == 9 && game.projectiles.length() == 0, "Enemy projectile collision failed")
+game.terrain.set(22, 10, "#")
+check(!game.tryEnemyShot(24, 10, 1), "Projectile should not spawn through walls")
+game.terrain.set(22, 10, " ")
+check(game.tryEnemyShot(24, 10, 1), "Second projectile did not spawn")
+game.py = 11
+for i in 16 {
+    game.stepProjectiles()
+}
+check(game.health == 9 && game.projectiles.length() == 0, "Projectile dodge or expiration failed")
+
+// Check actual ranged-enemy and boss update paths.
+game.py = 10
+game.wave = 4
+game.addZombie(25, 10, 2)
+game.addZombie(24, 10, 2)
+let shooterZombie = game.zombies[1]
+check(shooterZombie.ranged, "Ranged zombie was not created")
+game.moveZombies()
+check(game.projectiles.length() > 0, "Ranged zombie did not fire")
+game.projectiles = []
+game.zombies = []
+game.zombieGrid = grid.GridIndex(game.worldWidth, game.worldHeight)
+game.boss = bossModule.Boss(26, 10)
+game.frame = 6
+game.moveBoss()
+check(game.projectiles.length() > 0, "Boss did not fire")
+
+let surface = headless.Surface(72, 25)
+game.start(surface)
+game.draw(surface)
+let titleRow = surface.rows[0]
+let title = titleRow.glyphs
+check(title.includes("W4"), "Shooter HUD failed")
+game.onKey("b")
+game.draw(surface)
+let shopRow = surface.rows[0]
+let shopTitle = shopRow.glyphs
+check(shopTitle.includes("BLACK MARKET"), "Shop failed")
+game.onKey("b")
+game.draw(surface)
+let restoredRow = surface.rows[0]
+check(restoredRow.glyphs == title, "Shop exit did not restore scene")
+println("Feature tests passed: weapons, occupancy, map growth, boss phases, ranged enemies and shop")
